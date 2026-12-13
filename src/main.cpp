@@ -1,0 +1,196 @@
+#include "app.hpp"
+#include <fstream>
+#include <cstdlib>
+#include <cstdio>
+#include <filesystem>
+#include <iostream>
+
+namespace gate {
+void App::load(){
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
+    InitWindow(1280,720,"Gate 9");
+    SetWindowMinSize(960,540);SetExitKey(KEY_NULL);SetTargetFPS(test?0:60);
+    fonts.load();scene.load(fonts);canvas=LoadRenderTexture(1600,900);
+    SetTextureFilter(canvas.texture,TEXTURE_FILTER_BILINEAR);
+    audio.load();
+    if(test){path="build/smoke-checkpoint.txt";return;}
+    const char* home=std::getenv("HOME");
+    if(!home){saveError=true;return;}
+#ifdef __APPLE__
+    path=string(home)+"/Library/Application Support/Gate 9";
+#else
+    path=string(home)+"/.local/share/gate9";
+#endif
+    std::error_code ec;
+    std::filesystem::create_directories(path,ec);
+    if(ec){path.clear();saveError=true;return;}
+    path+="/shift.txt";
+    restore();
+}
+void App::restore(){
+    checkpoint.reset();
+    Save s;std::ifstream in(path);string tag;
+    if(in>>tag>>s.seed>>s.night>>s.cash>>s.gear>>s.errors>>s.scares &&
+        tag=="G9v1" && s.night>=1 && s.night<=3 && s.cash>=0 && s.cash<=400 &&
+        s.gear>=0 && s.gear<=15 && s.errors>=0 && s.errors<=18 && s.scares>=0 && s.scares<=18)
+        checkpoint=s;
+}
+void App::store(Save s){
+    checkpoint=s;
+    if(path.empty())return;
+    std::ofstream out(path+".tmp");
+    out<<"G9v1 "<<s.seed<<' '<<s.night<<' '<<s.cash<<' '<<s.gear<<' '<<s.errors<<' '<<s.scares<<'\n';
+    out.close();
+    saveError=!out || std::rename((path+".tmp").c_str(),path.c_str())!=0;
+}
+void App::begin(Save s){
+    store(s);g.begin(s);paused=manual=false;zoom=yaw=pitch=tween=entry=0;
+}
+void App::close(){
+    audio.close();UnloadRenderTexture(canvas);scene.close();fonts.close();CloseWindow();
+}
+void App::update(){
+    float scale=std::min(GetScreenWidth()/1600.f,GetScreenHeight()/900.f);
+    scale=std::max(.01f,scale);
+    viewport={(GetScreenWidth()-1600*scale)*.5f,(GetScreenHeight()-900*scale)*.5f,1600*scale,900*scale};
+    mouse=(GetMousePosition()-P{viewport.x,viewport.y})/scale;
+    dt=std::min(GetFrameTime(),.075f);
+    hover=false;click=IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    if(IsKeyPressed(KEY_F11))ToggleBorderlessWindowed();
+    if(IsKeyPressed(KEY_M))audio.muted=!audio.muted;
+    if(IsKeyPressed(KEY_ESCAPE)){
+        if(manual)manual=false;
+        else if(g.screen==Screen::Duty)paused=!paused;
+        else if(g.screen==Screen::Title)quit=true;
+    }
+    if(IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty))manual=!manual;
+    if(!IsWindowFocused() && !test && g.screen==Screen::Duty)paused=true;
+    bool duty=g.screen==Screen::Duty;
+    if(!paused && !manual){
+        clock+=dt;entry+=dt;
+        if(duty){
+            if(IsMouseButtonDown(MOUSE_BUTTON_RIGHT)){
+                P delta=GetMouseDelta();
+                yaw=std::clamp(yaw+delta.x*.002f,-.66f,.66f);
+                pitch=std::clamp(pitch-delta.y*.002f,-.55f,.51f);
+            }
+            zoom=std::clamp(zoom+GetMouseWheelMove()*2.8f,0.f,26.f);
+            if(IsKeyPressed(KEY_R) || IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE))zoom=pitch=yaw=0;
+            g.tick(dt);
+            if(g.danger())zoom=pitch=yaw=0;
+            tween=std::clamp(tween+dt*(g.showPass && g.phase==Phase::Inspect?5:-7),0.f,1.f);
+            if(g.screen==Screen::Shop){Save next=g.save;next.night++;store(next);}
+        }
+    }
+    if(g.screen==Screen::Title || g.screen==Screen::Won || g.screen==Screen::Fired || g.screen==Screen::Shop){
+        V eye={-.22f+.08f*sinf(clock*.27f),1.40f,6.41f};
+        cam={eye,eye+v(-.198f,.037f,-1.f),Y,52,CAMERA_PERSPECTIVE};
+    }else{
+        float wobble=g.noise*.034f;
+        V eye={wobble*sinf(clock*59),1.55f+.003f*sinf(clock*1.7f),1.767f+.15f*(1-ease(entry))};
+        float p=pitch-.213f+wobble*sinf(clock*68);
+        V dir={sinf(yaw)*cosf(p),sinf(p),-cosf(yaw)*cosf(p)};
+        float k=1-expf(-dt*14);
+        if(cam.position.z>3 || cam.fovy<=0 || test)k=1;
+        V aim=Vector3Lerp(cam.target-cam.position,dir,k);
+        cam={eye,eye+aim,Y,mix(cam.fovy,56-zoom,k),CAMERA_PERSPECTIVE};
+    }
+}
+void App::render(){
+    bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten;
+    scene.draw(g,clock,cam,outside);
+    if(!outside && g.warning())scene.draw(g,clock,Camera{{1.55f,3.2f,0},{0,1,-4},Y,55,CAMERA_PERSPECTIVE},false,true);
+    BeginTextureMode(canvas);ClearBackground(BLACK);
+    scene.composite({0,0,1600,900},outside?0:g.noise+(g.danger()?.17f:0));
+    if(manual)guide();
+    else if(paused)pause();
+    else switch(g.screen){
+        case Screen::Title:title();break;
+        case Screen::Duty:hud();break;
+        case Screen::Shop:shop();break;
+        default:ending();break;
+    }
+    if(saveError)mono("Checkpoint unavailable on disk",800,872,18,coral,.5);
+    EndTextureMode();
+    BeginDrawing();ClearBackground(BLACK);
+    DrawTexturePro(canvas.texture,{0,0,1600,-900},viewport,{},0,WHITE);
+    EndDrawing();
+    SetMouseCursor(hover?MOUSE_CURSOR_POINTING_HAND:MOUSE_CURSOR_DEFAULT);
+    audio.update(g,paused||manual,test);
+}
+void App::frame(){update();render();}
+void App::demo(int shot){
+    const char* labels[]={"title","duty","permit","scans","attack","shop","manual","won","camera","shut","pause","lost"};
+    if(shot==1){begin({42});g.tick(4);entry=4;}
+    if(shot==2){g.use(Pass);tween=1;g.tick(1);}
+    if(shot==3){g.use(Radio);g.use(Violet);g.use(Heat);g.tick(2);}
+    if(shot==4){g.line[0].fault=Fault::Cold;g.use(Admit);g.tick(6.45f);g.tick(1);}
+    if(shot==5){g.screen=Screen::Shop;g.save.cash=65;g.right=4;g.mistakes=1;}
+    if(shot==6)manual=true;
+    if(shot==7){manual=false;g.save.night=3;g.screen=Screen::Won;}
+    if(shot==8){begin({42,2,120,1});g.tick(4);g.line[0].fault=Fault::Cold;g.use(Admit);g.tick(2);entry=4;}
+    if(shot==9){g.use(Lever);g.tick(4.5f);}
+    if(shot==10)paused=true;
+    if(shot==11){paused=false;g.use(Lever);g.tick(.6f);g.tick(3);}
+    for(int i=0;i<2;i++)frame();
+    TakeScreenshot(("build/"+string(labels[shot])+".png").c_str());
+}
+}
+int main(int argc,char** argv){
+    using namespace gate;
+    App app;
+    app.test=argc==2 && string(argv[1])=="--smoke";
+    SetTraceLogLevel(LOG_WARNING);
+    app.load();
+    if(app.test){
+        for(int i=0;i<12;i++)app.demo(i);
+        // Exercise the same projected hit areas used by the left mouse button.
+        auto clickAt=[&](P point){
+            app.update();app.mouse=point;app.click=true;app.render();
+            if(app.click){
+                std::cerr<<"Unhandled click at "<<point.x<<", "<<point.y<<"\n";
+                std::exit(4);
+            }
+        };
+        auto toolClick=[&](int id){
+            auto p=app.project(anchors[id]);
+            clickAt({p.x,p.y+53+(id==Lever?90*app.g.shutter:0)});
+        };
+        app.begin({77});
+        for(int n=1;n<=3;n++){
+            for(size_t i=0;i<app.g.line.size();i++){
+                if(app.g.incident==Incident::Tail){
+                    app.g.tick(3.1f);app.frame();toolClick(Lever);
+                    app.g.tick(.5f);app.frame();app.g.tick(2.1f);toolClick(Lever);
+                }
+                app.g.tick(3.5f);
+                app.entry=4;app.frame();
+                for(int tool=0;tool<=Heat;tool++){
+                    if(tool==Heat && app.g.owns(Scanner))continue;
+                    toolClick(tool);
+                }
+                app.g.tick(1.6f);app.frame();
+                for(int i=0;i<=Heat;i++)if(!app.g.ready(i))return 5;
+                toolClick(app.g.person().clean()?Admit:Refuse);app.g.tick(3.3f);
+            }
+            app.g.tick(.1f);app.frame();
+            if(n<3){
+                clickAt({1200,360.f+93*n});
+                if(!app.g.owns(n))return 2;
+                app.restore();
+                if(!app.checkpoint || app.checkpoint->night!=n+1 ||
+                    app.checkpoint->gear!=app.g.save.gear || app.checkpoint->cash!=app.g.save.cash)return 7;
+                Game resumed;resumed.begin(*app.checkpoint);
+                clickAt({1100,777});
+                if(app.g.save.night!=n+1)return 6;
+                for(size_t j=0;j<resumed.line.size();j++){
+                    const auto &a=resumed.line[j],&b=app.g.line[j];
+                    if(a.code!=b.code || a.name!=b.name || a.fault!=b.fault)return 8;
+                }
+            }
+        }
+        if(app.g.screen!=Screen::Won || app.g.save.errors)return 3;
+        std::cout<<"Rendered campaign, projected clicks and checkpoint reloads passed. Audio device: "<<(app.audio.enabled?"ready":"unavailable")<<"\n";
+    }else while(!WindowShouldClose() && !app.quit)app.frame();
+    app.close();
+}

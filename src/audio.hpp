@@ -1,0 +1,78 @@
+#pragma once
+#include "game.hpp"
+#include <raylib.h>
+#include <cmath>
+#include <algorithm>
+#include <random>
+
+namespace gate {
+struct Audio {
+    bool enabled=false,muted=false;
+    Sound sounds[CueCount+1]{};
+    // Mono PCM. Low-passed noise drives both the ventilation and transient tails.
+    void load(){
+        InitAudioDevice();enabled=IsAudioDeviceReady();
+        if(!enabled)return;
+        constexpr unsigned sr=24000;
+        float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,12.f};
+        std::mt19937 random(9);
+        for(int k=0;k<=CueCount;k++){
+            unsigned count=unsigned(sr*lengths[k]);
+            std::vector<short> samples(count);
+            float lo=0,air=0;
+            for(unsigned i=0;i<count;i++){
+                float t=float(i)/sr, noise=(int(random()%20001)-10000)*.0001f;
+                lo+=.052f*(noise-lo); air+=.008f*(lo-air);
+                auto sine=[](float x){return sinf(x*2*PI);};
+                auto tone=[&](float hz){return sine(t*hz);};
+                auto fade=[&](float rate){return expf(-t*rate);};
+                float x=0;
+                switch(k){
+                    case Tap:x=fade(45)*(.4f*noise+.31f*tone(315));break;
+                    case Chime:x=.17f*fade(10)*(tone(996)+.54f*tone(1494));break;
+                    case Speech:{
+                        float f=t*6.1f,env=powf(fabsf(sine(f*.5f)),.52f);
+                        float voice=116*t+1.8f*sinf(21*t)+.37f*sinf(43*t);
+                        x=.12f*env*(sine(voice*3)+sine(voice*5)+.6f*sine(voice*7))+.066f*noise;
+                        break;
+                    }
+                    case Sweep:x=.094f*sine(390*t+242*t*t)*(.5f+.5f*tone(9))+.073f*lo;break;
+                    case Stamp:x=(.52f*noise+.58f*tone(96)+.38f*tone(226))*fade(25)+.19f*lo*fade(7);break;
+                    case Clank:x=(.38f*lo+.076f*tone(81)+.027f*tone(610))*(.8f+.2f*tone(18))+
+                        (.5f*noise+.55f*tone(72))*expf(-fabsf(t-.39f)*30);break;
+                    case Cut:x=(.24f*sine(179*t-42*t*t)+1.2f*lo+.23f*noise*fade(6))*fade(1.87f);break;
+                    case Knock:x=(tone(59)*.62f+tone(113)*.2f+1.6f*lo)*fade(8)+noise*.4f*fade(43);break;
+                    case Safe:x=.14f*fade(3)*(tone(440)+tone(660));break;
+                    case Step:x=(.22f*tone(72)+1.02f*lo+.067f*noise)*fade(13);break;
+                    case Death:x=fade(1.32f)*(.38f*tone(42)+.34f*sine(87*t-9*t*t)+1.7f*lo+.14f*noise);break;
+                    case Bell:x=(.14f*tone(325)+.13f*tone(489)+.08f*tone(973))*fade(2.3f);break;
+                    case Warning:x=.137f*sine(412*t+14*sinf(t*8))*(.5f+.5f*tone(2));break;
+                    case Buzz:x=.094f*tone(431)*fade(12);break;
+                    case CueCount:x=.067f*tone(49)+.023f*tone(98)+.018f*tone(99)+.41f*air+.104f*lo+.005f*noise+
+                        (.026f*tone(73.5f)+.032f*tone(74))*(.5f+.5f*tone(.25f));break;
+                }
+                float edge=std::min(1.f,std::min(t*620,(lengths[k]-t)*85));
+                samples[i]=short(29000*std::clamp(x*edge,-1.f,1.f));
+            }
+            Wave w{count,sr,16,1,samples.data()};
+            sounds[k]=LoadSoundFromWave(w);
+        }
+    }
+    void update(Game& g,bool paused,bool silent){
+        if(enabled){
+            SetMasterVolume(muted || silent?0.f:paused?.18f:.62f);
+            if(!IsSoundPlaying(sounds[CueCount]))PlaySound(sounds[CueCount]);
+            SetSoundVolume(sounds[CueCount],g.danger()?.12f:.86f);
+            for(Cue c:g.sounds){
+                if(c==Step)SetSoundVolume(sounds[c],g.phase==Phase::Walk?.21f+.17f*g.age:.54f);
+                if(c==Speech)SetSoundPitch(sounds[c],.92f+.025f*(g.person().style%8));
+                PlaySound(sounds[c]);
+            }
+        }
+        g.sounds.clear();
+    }
+    void close(){
+        if(enabled){for(auto s:sounds)UnloadSound(s); CloseAudioDevice();}
+    }
+};
+}
