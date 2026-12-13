@@ -16,39 +16,87 @@ int Field::nearest()const{
         if(!(scanned&(1<<i)) && (id<0 || (sites[i]-player).length()<(sites[id]-player).length()))id=i;
     return id;
 }
+// Calls share the lane's file list. A paused assignment never recreates the street.
 Call Game::call()const{
-    if(deployed || screen!=Screen::Duty || phase!=Phase::Walk || incident!=Incident::Quiet)return Call::Patrol;
+    if(!canLeave())return Call::Patrol;
+    if(hasWork() && !field.practice)return field.job;
     if(index>=1 && !defended)return Call::Defense;
     if(index>=3 && !traced)return Call::Trace;
     return Call::Patrol;
 }
-bool Game::deploy(){
-    if(deployed || screen!=Screen::Duty || incident!=Incident::Quiet || phase==Phase::Leave || phase==Phase::Clear)return false;
-    auto job=call();
-    field=Field{};
+string Game::caseNote()const{
+    if(field.job==Call::Defense){
+        if(field.practice)return "Optional patrol";
+        if(index && admitted[0] && !line[0].clean())return "Runner followed #"+line[0].code;
+        if(!index)return "Protect the crossing";
+        return "Pass #"+line[0].code+(admitted[0]?" entered.":" denied.");
+    }
+    if(field.job==Call::Trace){
+        for(int i=0;i<3;i++)if(admitted[i] && line[i].mimic())return "Breach linked to #"+line[i].code;
+        return "Duplicate pass in files 01-03";
+    }
+    return "Lane clear";
+}
+void Game::assign(Call job){
     auto& f=field;
-    f.job=!defended?Call::Defense:job;
-    deployed=true;
-    cue(Clank);
-    if(f.job==Call::Trace){
+    // Health, supplies, UV charge and streak belong to the whole shift.
+    f.job=job;f.finished=false;f.practice=false;f.interrupted=false;
+    f.scanned=0;f.scanning=-1;f.progress=0;f.enemies.clear();f.bursts.clear();
+    f.wave=0;f.rounds=0;f.delay=0;
+    if(job==Call::Trace){
         for(int i=0;i<3;i++)f.sites[i]=districts[save.night-1][i];
+        // An admitted mimic resurfaces. Otherwise one of the passes was copied.
         f.carrier=int((save.seed/7+save.night)%3);
-        f.say("City dispatch   /   Locate and scan three residents",3);
-    }else if(f.job==Call::Defense){
+        for(int i=0;i<3;i++)if(admitted[i] && line[i].mimic()){f.carrier=i;break;}
+        f.say("Dispatch    /    Check the first three passes",3);
+    }else{
         f.delay=2;f.rounds=save.night==3?3:2;
-        f.say("Incoming swarm   /   Hold the street",2);
-    }else f.finished=true;
+        f.say("Incoming swarm    /    Protect the crossing",2);
+    }
+}
+void Game::dispatch(){
+    Call next=call();
+    if(next==Call::Patrol || (hasWork() && !field.practice))return;
+    assign(next);cue(Dispatch);
+}
+bool Game::deploy(){
+    if(!canLeave())return false;
+    dispatch();
+    deployed=true;
+    auto& f=field;
+    f.player={0,1.6f};f.yaw=0;f.pitch=-.06f;f.motion=0;f.shot=0;f.hit=0;
+    f.damage=0;f.doorBuffer=0;f.doorGrace=f.interrupted?.85f:0;
+    if(f.interrupted)f.say("Back on patrol    /    Progress retained",1.8f);
+    else if(f.finished)f.say(defended?"Street clear    /    E at the door to return":"[F] Start defense early    /    [E] Back inside");
+    f.interrupted=false;
+    cue(Clank);
     return true;
 }
+void Game::settle(){
+    auto& f=field;
+    if(!f.finished || f.practice || f.job==Call::Patrol)return;
+    if(f.job==Call::Defense && !defended){
+        defended=true;
+        message("Gate secured    +$8    /    Lane reopened");
+    }else if(f.job==Call::Trace && !traced){
+        traced=true;
+        // Return evidence to the inspection desk, including the current open file.
+        for(int i=std::max(index,3);i<int(line.size()) && phase!=Phase::Clear;i++){
+            if(!line[i].clean()){watchIndex=i;break;}
+        }
+        message("Trace closed    +$8    /    Pass #"+line[f.carrier].code);
+    }else return;
+    save.cash+=8;f.health=std::min(100,f.health+25);cue(Safe);
+}
 void Game::extract(){
-    if(!deployed || !field.finished || !field.atDoor())return;
-    if((field.job==Call::Defense && !defended) || (field.job==Call::Trace && !traced)){
-        save.cash+=8;
-        if(field.job==Call::Defense)defended=true;
-        else traced=true;
-    }
-    fieldKills+=field.kills;
-    deployed=false;closed=false;shutter=0;cue(Safe);
+    if(!deployed || !field.atDoor())return;
+    auto& f=field;
+    f.interrupted=!f.finished;f.scanning=-1;f.progress=0;
+    f.bursts.clear();f.shot=0;f.hit=0;
+    if(f.interrupted)message("Back inside    /    Patrol paused");
+    else if(f.job==Call::Patrol || f.practice)message("Back inside    /    Gate 09");
+    settle();
+    deployed=false;cue(Clank);dispatch();
 }
 void Game::spawn(Ground pos,Kind kind){
     Enemy e;e.pos=inside(pos);e.kind=kind;
@@ -68,6 +116,9 @@ void Game::nextWave(){
                   (i+save.night+f.wave)%3==0?Kind::Runner:Kind::Walker;
         spawn(pos,kind);
     }
+    // A false clearance lets a runner slip into each remaining wave.
+    if(!f.practice && index>0 && admitted[0] && !line[0].clean())
+        spawn({f.player.x>0?-8.f:8.f,f.player.z-6},Kind::Runner);
     f.say("WAVE  "+std::to_string(f.wave)+"  /  "+std::to_string(f.rounds),1.3f);
     cue(Warning);
 }
@@ -83,7 +134,11 @@ void Game::strike(int index,int amount,float height){
 void Game::patrol(float dt,const Input& in){
     if(!deployed || screen!=Screen::Duty)return;
     auto& f=field;
-    f.clock+=dt;
+    // Interact before movement and crowd separation, even during an attack.
+    decay(f.doorBuffer,dt);
+    if(in.pressed && (door-f.player).length()<5)f.doorBuffer=.28f;
+    if(f.doorBuffer>0 && f.atDoor()){extract();return;}
+    f.clock+=dt;decay(f.doorGrace,dt);
     for(auto* t:{&f.shot,&f.hit,&f.damage,&f.pulse,&f.noteTime,&f.step})decay(*t,dt);
     if(f.vent>0){decay(f.vent,dt);if(!f.vent){f.cells=16;cue(Chime);}}
     for(auto& b:f.bursts)b.age+=dt;
@@ -109,12 +164,21 @@ void Game::patrol(float dt,const Input& in){
         f.walk+=speed*dt*2.41f;
         if(!f.step){f.step=1.69f/speed;cue(Step);}
     }
-    if(in.pressed && f.finished && f.atDoor()){extract();return;}
+    if(f.doorBuffer>0 && f.atDoor()){extract();return;}
     if(in.again && f.finished){
-        f.finished=false;f.practice=true;f.wave=0;f.rounds=2;f.delay=1.3f;
-        f.say("Extra patrol    /    Two more waves");cue(Dispatch);
+        settle();
+        if(!defended)assign(Call::Defense);
+        else{
+            assign(Call::Defense);f.practice=true;f.rounds=2;f.delay=1.3f;
+            f.say("Extra patrol    /    Two more waves");
+        }
+        cue(Dispatch);
     }
-    if(in.pressed && f.atKit()){
+    if(in.pressed && !f.atKit() && (f.nearest()<0 || (f.sites[f.nearest()]-f.player).length()>=2.6f)){
+        f.say("Gate 09    /    Follow the green door marker",1.5f);
+    }
+    if(in.pressed && f.atKit() && f.health==100)f.say("Health full    /    Cache reserved",1.4f);
+    if(in.pressed && f.atKit() && f.health<100){
         f.medkit=false;f.health=100;f.say("Medical cache    /    Health restored");cue(Safe);
     }
     int id=f.nearest();
@@ -124,14 +188,14 @@ void Game::patrol(float dt,const Input& in){
         if(f.progress>=1){
             f.scanned|=1<<id;f.scanning=-1;f.progress=0;
             if(id==f.carrier){
-                f.say("INFECTED    /    Contain the outbreak");cue(Cut);
+                f.say((admitted[id] && line[id].mimic()?"INFECTED   /   ":"COPY   /   ")+line[id].name+"   #"+line[id].code);cue(Cut);
                 spawn(f.sites[id],Kind::Brute);
                 f.enemies.back().stagger=1.05f;
                 for(int j=0;j<save.night+1;j++){
                     float x=f.player.x>0?-8.f:8.f;
                     spawn({x,f.player.z+(j-1)*5.f},j==0?Kind::Runner:Kind::Walker);
                 }
-            }else{f.say("Clear    /    Resident evacuated",1.8f);cue(Safe);}
+            }else{f.say("Cleared    /    #"+line[id].code,1.8f);cue(Safe);}
         }
     }else{f.scanning=-1;f.progress=0;}
 
@@ -170,7 +234,7 @@ void Game::patrol(float dt,const Input& in){
         e.age+=dt;decay(e.flash,dt);decay(e.stagger,dt);decay(e.attack,dt);
         Ground delta=f.player-e.pos;
         e.angle=std::atan2(delta.x,delta.z);
-        if(e.stagger>0)continue;
+        if(e.stagger>0 || f.doorGrace>0)continue;
         float reach=.69f+.48f*e.scale();
         if(delta.length()>reach){
             float rate=e.kind==Kind::Brute?1.39f:e.kind==Kind::Runner?3.59f:2.12f;

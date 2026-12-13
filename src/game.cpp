@@ -48,7 +48,7 @@ bool Game::buy(int id){
     save.gear|=1<<id; save.cash-=prices[id]; cue(Chime);return true;
 }
 bool Game::use(int id){
-    if(screen!=Screen::Duty || deployed || call()!=Call::Patrol || id<0 || id>=Total)return false;
+    if(screen!=Screen::Duty || deployed || id<0 || id>=Total)return false;
     if(id==Lever){
         closed=!closed; cue(Clank); noise=.25f;
         return true;
@@ -72,6 +72,11 @@ void Game::decide(bool yes,bool timeout){
     if(correct)right++;
     else {mistakes++;save.errors++;}
     save.cash+=delta;
+    admitted[index]=yes;
+    if(correct && field.health<100){
+        field.health=std::min(100,field.health+8);
+        message("Accurate check    /    Patrol health "+std::to_string(field.health));
+    }
     allowed=yes; speech=0;
     verdict=(timeout?"Timed out / ":yes?"Admitted / ":"Denied / ")+v.reason()+"   "+(delta>0?"+$":"-$")+std::to_string(std::abs(delta));
     phase=Phase::Leave; age=0; cue(Stamp);
@@ -80,7 +85,9 @@ void Game::decide(bool yes,bool timeout){
     }
 }
 void Game::tick(float dt){
-    if(screen!=Screen::Duty || deployed || call()!=Call::Patrol)return;
+    if(screen!=Screen::Duty || deployed)return;
+    reportTime=std::max(0.f,reportTime-dt);
+    dispatch();
     speech=std::max(0.f,speech-dt); noise=std::max(0.f,noise-dt);
     shutter=std::clamp(shutter+(closed?dt:-dt)*2.45f,0.f,1.f);
     if(incident!=Incident::Quiet)threat-=dt;
@@ -99,7 +106,7 @@ void Game::tick(float dt){
         return;
     }
     if(incident==Incident::Blocked){
-        if(threat<=0){incident=Incident::Quiet;cue(Safe);if(call()!=Call::Patrol)cue(Dispatch);}
+        if(threat<=0){incident=Incident::Quiet;cue(Safe);dispatch();}
         else if(shutter<.90f){incident=Incident::Attack;threat=2;cue(Warning);}
         return;
     }
@@ -130,8 +137,8 @@ void Game::tick(float dt){
             }
         }
         else phase=Phase::Clear;
-        if(call()!=Call::Patrol)cue(Dispatch);
-    }else if(phase==Phase::Clear && incident==Incident::Quiet){
+        dispatch();
+    }else if(phase==Phase::Clear && incident==Incident::Quiet && defended && traced){
         screen=save.cash<0?Screen::Fired:save.night==3?Screen::Won:Screen::Shop;
         cue(screen==Screen::Fired?Death:Bell);
     }

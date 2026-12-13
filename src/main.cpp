@@ -57,13 +57,23 @@ void App::store(Save s){
     saveError=!out || bool(ec);
 }
 void App::begin(Save s){
-    store(s);g.begin(s);paused=manual=false;zoom=yaw=pitch=tween=entry=0;
+    store(s);g.begin(s);paused=manual=doorClick=false;crossing=0;zoom=yaw=pitch=tween=entry=0;
 }
 void App::close(){
     if(captured)EnableCursor();
     audio.close();UnloadRenderTexture(canvas);scene.close();fonts.close();CloseWindow();
 }
-void App::update(){
+void App::syncCursor(){
+    bool grab=g.screen==Screen::Duty && g.deployed && !paused && !manual && !test;
+    if(grab==captured)return;
+    if(grab)DisableCursor();else EnableCursor();
+    captured=grab;click=false;
+}
+bool App::streetFeed()const{
+    return g.screen==Screen::Duty && !g.deployed && g.incident==Incident::Quiet &&
+        !(tween>0 && g.phase==Phase::Inspect && !g.closed) && !paused && !manual;
+}
+void App::update(const Input* scripted){
     float scale=std::min(GetScreenWidth()/1600.f,GetScreenHeight()/900.f);
     scale=std::max(.01f,scale);
     viewport={(GetScreenWidth()-1600*scale)*.5f,(GetScreenHeight()-900*scale)*.5f,1600*scale,900*scale};
@@ -82,29 +92,33 @@ void App::update(){
     }
     if(!IsWindowFocused() && !test && g.screen==Screen::Duty)paused=true;
     bool duty=g.screen==Screen::Duty;
-    bool grab=duty && g.deployed && !paused && !manual && !test;
-    bool changed=grab!=captured;
-    if(changed){
-        if(grab)DisableCursor();else EnableCursor();
-        captured=grab;click=false;
-    }
+    bool previous=captured;
+    syncCursor();
+    bool changed=previous!=captured;
+    // Route E exactly once, according to where the frame started. Rendering
+    // the desk after a return must never reinterpret that press as an exit.
+    const bool wasOutside=g.deployed;
+    const bool interact=scripted?scripted->pressed:IsKeyPressed(KEY_E);
+    bool leave=interact || doorClick;
+    doorClick=false;
     if(!paused && !manual){
-        clock+=dt;entry+=dt;
-        if(duty && g.deployed && !test){
+        clock+=dt;entry+=dt;crossing=std::max(0.f,crossing-dt);
+        if(duty && wasOutside && (!test || scripted)){
             Input i;
             i.forward=int(IsKeyDown(KEY_W))-int(IsKeyDown(KEY_S));
             i.side=int(IsKeyDown(KEY_D))-int(IsKeyDown(KEY_A));
-            P delta=changed?P{}:GetMouseDelta();
+            P delta=(changed || crossing>.16f)?P{}:GetMouseDelta();
             i.lookX=delta.x*.0025f;i.lookY=-delta.y*.0025f;
             i.sprint=IsKeyDown(KEY_LEFT_SHIFT)||IsKeyDown(KEY_RIGHT_SHIFT);
-            i.fire=!changed && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-            i.interact=IsKeyDown(KEY_E);i.pressed=IsKeyPressed(KEY_E);
+            i.fire=!changed && crossing<=.16f && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+            i.interact=IsKeyDown(KEY_E);i.pressed=interact;
             i.vent=IsKeyPressed(KEY_R);i.burst=IsKeyPressed(KEY_Q);
             i.again=IsKeyPressed(KEY_F);
-            g.patrol(dt,i);
+            g.patrol(dt,scripted?*scripted:i);
             click=false;
-            if(!g.deployed){entry=0;zoom=yaw=pitch=0;cam={};}
-        }else if(duty && !g.deployed){
+        }else if(duty && !wasOutside && leave && g.canLeave()){
+            g.deploy();
+        }else if(duty && !wasOutside){
             if(IsMouseButtonDown(MOUSE_BUTTON_RIGHT)){
                 P delta=GetMouseDelta();
                 yaw=std::clamp(yaw+delta.x*.002f,-.66f,.66f);
@@ -117,6 +131,10 @@ void App::update(){
             tween=std::clamp(tween+dt*(g.showPass && g.phase==Phase::Inspect?5:-7),0.f,1.f);
             if(g.screen==Screen::Shop){Save next=g.save;next.night++;store(next);}
         }
+    }
+    if(wasOutside!=g.deployed){
+        syncCursor();
+        click=false;entry=0;zoom=yaw=pitch=0;cam={};crossing=.24f;
     }
     if(g.deployed && (duty || g.screen==Screen::Fallen)){
         const auto& f=g.field;
@@ -141,6 +159,13 @@ void App::render(){
     bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten && g.screen!=Screen::Fallen;
     scene.draw(g,clock,cam,outside);
     if(!outside && g.warning())scene.draw(g,clock,Camera{{1.55f,3.2f,0},{0,1,-4},Y,55,CAMERA_PERSPECTIVE},false,true);
+    else if(streetFeed()){
+        const auto& f=g.field;
+        V eye={-1.75f,3.65f,3.36f},aim={0,1,-11};
+        if(f.nearest()>=0){auto p=f.sites[f.nearest()];aim={p.x,1,p.z};}
+        if(!f.enemies.empty()){auto p=f.enemies.front().pos;aim={p.x,1,p.z};}
+        scene.draw(g,clock,Camera{eye,aim,Y,49,CAMERA_PERSPECTIVE},false,true);
+    }
     BeginTextureMode(canvas);ClearBackground(BLACK);
     scene.composite({0,0,1600,900},outside?0:g.deployed?g.field.damage*.17f:g.noise+(g.danger()?.17f:0));
     if(manual)guide();
@@ -151,11 +176,17 @@ void App::render(){
         case Screen::Shop:shop();break;
         default:ending();break;
     }
+    if(crossing>0 && !test && !paused && !manual){
+        float extent=800*ease(crossing/.24f);
+        rect(0,0,extent,900,ink);rect(1600-extent,0,extent,900,ink);
+        rect(extent-4,0,4,900,amber);rect(1600-extent,0,4,900,amber);
+    }
     if(saveError)mono("Checkpoint unavailable on disk",800,872,18,coral,.5);
     EndTextureMode();
     BeginDrawing();ClearBackground(BLACK);
     DrawTexturePro(canvas.texture,{0,0,1600,-900},viewport,{},0,WHITE);
     EndDrawing();
+    syncCursor();
     if(!captured)SetMouseCursor(hover?MOUSE_CURSOR_POINTING_HAND:MOUSE_CURSOR_DEFAULT);
     audio.update(g,paused||manual,test);
 }
@@ -189,12 +220,25 @@ int main(int argc,char** argv){
             app.frame();app.frame();
             TakeScreenshot(("build/"+string(name)+".png").c_str());
         };
+        auto doorPress=[&](){
+            Input e;e.pressed=e.interact=true;
+            app.update(&e);app.render();
+        };
+        auto verifyReturn=[&](){
+            doorPress();
+            if(app.g.deployed || app.doorClick)std::exit(13);
+            Input held;held.interact=true;
+            app.update(&held);app.render();
+            if(app.g.deployed)std::exit(14);
+        };
+        app.begin({77});doorPress();verifyReturn();
         app.begin({77,3});app.g.index=1;
         shot("dispatch");
         app.g.deploy();
         app.g.patrol(2.1f,{});
         for(int i=0;i<77;i++)app.g.patrol(.03f,{});
-        shot("field");
+        shot("field");verifyReturn();shot("resumed");
+        doorPress();if(!app.g.deployed || app.g.field.enemies.empty())return 15;
         app.g.field.yaw=PI;app.g.field.player={0,-3.9f};
         shot("door");
         app.begin({77,1});app.g.defended=true;app.g.index=3;
@@ -219,22 +263,25 @@ int main(int argc,char** argv){
             clickAt({p.x,p.y+53+(id==Lever?90*app.g.shutter:0)});
         };
         app.begin({77});
-        clickAt({1430,772});
-        if(!app.g.deployed || app.g.field.job!=Call::Defense)return 12;
+        clickAt({1430,772});app.frame();
+        if(!app.g.deployed || app.g.field.job!=Call::Patrol)return 12;
+        verifyReturn();
         app.begin({77});
         for(int n=1;n<=3;n++){
             for(size_t i=0;i<app.g.line.size();i++){
                 if(app.g.incident==Incident::Tail){
                     app.g.tick(3.1f);app.frame();toolClick(Lever);
                     app.g.tick(.5f);app.frame();app.g.tick(2.1f);
-                    if(app.g.call()==Call::Patrol)toolClick(Lever);
+                    toolClick(Lever);
                 }
                 if(app.g.call()!=Call::Patrol){
                     app.frame();
-                    clickAt({560,570});
+                    clickAt({1430,772});app.frame();
                     if(!app.g.deployed)return 9;
                     for(int step=0;step<3000 && app.g.deployed;step++){
-                        app.g.patrol(.033f,pilot(app.g.field));
+                        auto controls=pilot(app.g.field);
+                        if(controls.pressed)verifyReturn();
+                        else app.g.patrol(.033f,controls);
                         if(step%90==0)app.frame();
                     }
                     if(app.g.deployed || app.g.screen!=Screen::Duty)return 11;
@@ -266,7 +313,7 @@ int main(int argc,char** argv){
             }
         }
         if(app.g.screen!=Screen::Won || app.g.save.errors)return 3;
-        std::cout<<"Rendered campaign, projected clicks and checkpoint reloads passed. Audio device: "<<(app.audio.enabled?"ready":"unavailable")<<"\n";
+        std::cout<<"Rendered campaign, door transitions, projected clicks and checkpoint reloads passed. Audio device: "<<(app.audio.enabled?"ready":"unavailable")<<"\n";
     }else while(!WindowShouldClose() && !app.quit)app.frame();
     app.close();
 }

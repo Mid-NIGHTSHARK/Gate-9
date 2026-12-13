@@ -53,7 +53,7 @@ void App::guide(){
     const char* labels[]={"1    ID magnifier","2    Intercom","3    UV scanner","4    Thermal gun","A    /    D     Stamps","SPACE     Shutter"};
     const char* detail[]={"The enlarged security print must read NTA-09.","Match the spoken destination AND pass number to the ID.","Deny any traveler with a red parcel under UV.","Require 36.0 to 38.0 C and a pulse above zero.","Approve only if every check passes. Deny any fault.","If power fails, close it. Wait for clearance to reopen."};
     const char* streetKeys[]={"E    /    Deploy","WASD    /    Shift","Left click    /    R","Q    /    Flash","Hold E    /    Scan","E    /    F"};
-    const char* streetInfo[]={"Leave the booth. Dispatch holds the inspection queue.","Move and sprint. Use the mouse to look around.","Hold to fire UV pulses. R recharges the cell early.","Repel nearby mimics. Recharges in seven seconds.","Check each marked resident. Contain any outbreak.","Return at the booth door or start extra waves with F."};
+    const char* streetInfo[]={"Leave the booth. Dispatch holds the inspection queue.","Move and sprint. Use the mouse to look around.","Hold to fire UV pulses. R recharges the cell early.","Repel nearby mimics. Recharges in seven seconds.","Match the first three passes. Contain the outbreak.","E at the green door always works. F starts waves."};
     for(int i=0;i<6;i++){
         if(fieldGuide){labels[i]=streetKeys[i];detail[i]=streetInfo[i];}
         float y=273+63*i;
@@ -61,8 +61,8 @@ void App::guide(){
         bold(detail[i],598,y,26,paper);
         rect(280,y+45,1040,1,rgb(0x3a4847));
     }
-    mono(fieldGuide?"Green cross    /    E restores health once per outing. Five kills without a hit heal 15.":"Correct  +$16     Wrong denial or timeout  -$24     Bad entry  -$30 / -$35",281,667,21,muted);
-    mono(fieldGuide?"Follow the radar back to Gate 09 after each mission. Each call pays $8.":"Finish each night with $0 or more. Survive all three to leave.",281,700,21,muted);
+    mono(fieldGuide?"Green cross    /    E heals once each night. Five kills without a hit heal 15.":"Correct  +$16     Wrong denial or timeout  -$24     Bad entry  -$30 / -$35",281,667,21,muted);
+    mono(fieldGuide?"You can return mid-call. Finish both calls to close the shift. Each pays $8.":"Finish each night with $0 or more. Survive all three to leave.",281,700,21,muted);
     if(button({280,763,324,62},"Back",true)||IsKeyPressed(KEY_ENTER))manual=false;
     if(button({981,763,339,62},fieldGuide?"Booth controls":"Street controls"))fieldGuide=!fieldGuide;
     mono(fieldGuide?"H   /   Close manual":"E   /   Leave booth",795,782,20,paper,.5);
@@ -79,7 +79,7 @@ void App::pause(){
 }
 void App::shop(){
     screenTitle("NIGHT "+two(g.save.night)+"   /   SHIFT COMPLETE","REQUISITIONS");
-    mono("CORRECT  "+num(g.right)+"     ERRORS  "+num(g.mistakes)+"     DOWN  "+num(g.fieldKills)+"     NET  "+dollars(g.save.cash-g.startCash),281,270,22,muted);
+    mono("CORRECT  "+num(g.right)+"     ERRORS  "+num(g.mistakes)+"     DOWN  "+num(g.field.kills)+"     NET  "+dollars(g.save.cash-g.startCash),281,270,22,muted);
     bold("Balance    "+dollars(g.save.cash),1320,262,34,sea,1);
     for(int i=0;i<4;i++){
         float y=327+93*i;
@@ -169,7 +169,7 @@ void App::tools(){
     const char* names[]={"ID LENS","INTERCOM","UV SCAN","THERMAL","APPROVE","DENY","SHUTTER"};
     const char* keys[]={"1","2","3","4","A","D","SPACE"};
     const int keyCodes[]={KEY_ONE,KEY_TWO,KEY_THREE,KEY_FOUR,KEY_A,KEY_D,KEY_SPACE};
-    bool interact=!captured && !paused && !manual && !IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+    bool interact=(test || crossing<=0) && !captured && !paused && !manual && !IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
     P coords[Total];
     hot=-1;
     float nearest=1e9f;
@@ -178,6 +178,7 @@ void App::tools(){
         if(i==Lever)coords[i].y+=90*g.shutter;
         if(!interact || (i!=Lever && !g.active()) || mouse.y<78 || mouse.y>826)continue;
         if(tween>.01f && g.active() && CheckCollisionPointRec(mouse,{39,126,426,292}))continue;
+        if(streetFeed() && CheckCollisionPointRec(mouse,{38,111,371,301}))continue;
         int panels=(g.scan[Radio]>0)+(g.scan[Violet]>0)+(g.scan[Heat]>0);
         if(g.active() && CheckCollisionPointRec(mouse,{1176,126,385,103.f*panels}))continue;
         float d=Vector2Distance(coords[i],mouse);
@@ -254,13 +255,11 @@ void App::equipment(){
 }
 void App::hud(){
     toolbar();
-    if(g.call()!=Call::Patrol){radioCall();return;}
-    if(!manual && !paused && g.incident==Incident::Quiet &&
-            (g.phase==Phase::Inspect || g.phase==Phase::Walk)){
-        if(button({1316,749,260,52},g.defended?"[E]  Leave booth":"[E]  Fight wave",!g.defended) || IsKeyPressed(KEY_E)){
-            g.deploy();return;
-        }
+    if(g.canLeave() && !manual && !paused && (test || crossing<=0)){
+        string label=g.field.interrupted?"[E]  Resume patrol":g.hasWork()?"[E]  Respond":"[E]  Leave booth";
+        if(button({1291,749,285,52},label,g.hasWork())){doorClick=true;return;}
     }
+    if(streetFeed())radioCall();
     if(g.phase==Phase::Inspect && !g.danger() && !g.closed){
         if(g.scan[Violet]>0 || g.scan[Heat]>0){
             auto a=project({-.09f,1.79f,-.61f}),b=project({-.09f,1.04f,-.61f});
@@ -302,6 +301,18 @@ void App::hud(){
         if(tween>0)card();
         results();
     }
+    if(g.incident==Incident::Quiet && g.phase!=Phase::Leave){
+        bool watch=g.watchIndex>=0 && g.index<=g.watchIndex && g.phase!=Phase::Clear;
+        if(g.reportTime>0 || watch){
+            bool current=watch && g.index==g.watchIndex;
+            string text=current || g.reportTime<=0
+                ?"CITY TRACE    /    Flagged pass #"+g.line[g.watchIndex].code
+                :g.report;
+            float w=fonts.width(fonts.bold,text,22)+40;
+            rect(800-w/2,91,w,42,alpha(ink,.94f));
+            bold(text,800,101,22,current?coral:sea,.5f);
+        }
+    }
     rect(0,827,1600,73,rgb(0x061013,233));
     string hint;
     C accent=paper;
@@ -317,8 +328,9 @@ void App::hud(){
     else if(g.warning()){hint="CCTV    /    Movement detected. Close the shutter with SPACE.";accent=coral;}
     else if(g.closed){hint="ALL CLEAR    /    Press SPACE to open the shutter";accent=sea;}
     else if(g.phase==Phase::Leave){hint=g.verdict;accent=hint.find("-$")==string::npos?sea:coral;}
-    else if(g.phase==Phase::Walk)hint="Traveler approaching     /     Click desk tools or use their keys";
-    else if(g.phase==Phase::Clear)hint="Waiting for tunnel clearance ...";
+    else if(g.phase==Phase::Walk && g.field.interrupted)hint="Patrol paused    /    Press E to resume or keep checking passes";
+    else if(g.phase==Phase::Walk)hint=g.hasWork()?"Dispatch calling    /    Press E now or keep checking passes":"Traveler approaching     /     Click desk tools or use their keys";
+    else if(g.phase==Phase::Clear)hint=g.hasWork()?"Last file closed    /    Press E to finish the street call":"Waiting for tunnel clearance ...";
     else if(!g.ready(Pass))hint="Inspect the ID    /    Security print must read NTA-09";
     else if(!g.ready(Radio))hint="Ask via intercom    /    Match destination and pass number";
     else if(!g.ready(Violet))hint="Run UV    /    Deny red parcels";
@@ -332,21 +344,26 @@ void App::hud(){
 
 namespace gate {
 void App::radioCall(){
-    bool trace=g.call()==Call::Trace;
-    rect(0,77,1600,823,rgb(0x041015,154));
-    rect(378,225,844,430,rgb(0x071317,244));
-    rect(378,225,844,5,trace?sea:coral);
-    DrawCircleV({425,283},7+2*sinf(clock*9),trace?sea:coral);
-    mono(trace?"CITY DISPATCH    /    INFECTION REPORT":"PERIMETER    /    SWARM ALERT",449,268,24,trace?sea:coral);
-    for(int j=0;j<24;j++){
-        float h=3+fabsf(sinf(clock*5+j*.72f)*cosf(clock*9-j*.14f))*32;
-        rect(1034+6*j,283-h*.5f,3,h,trace?sea:coral);
-    }
-    head(trace?locations[g.save.night-1]:"Defend Gate 9",411,323,95,paper);
-    bold(trace?"A resident tested positive. Scan all three contacts.":"Mimics are closing in. Clear the street before they reach us.",419,425,27,paper);
-    bold(trace?"Hold E nearby to scan. Watch for a sudden change.":"Hold left click to fire. Use Q if they surround you.",419,467,26,muted);
-    mono("QUEUE HELD    /    +$8",1171,566,22,sea,1);
-    if(!paused && !manual && (button({420,544,372,67},"[E]  Answer and deploy",true)||IsKeyPressed(KEY_E)))g.deploy();
+    const Field& f=g.field;
+    bool work=g.hasWork(), trace=work && f.job==Call::Trace;
+    C accent=work?amber:sea;
+    rect(38,111,371,301,rgb(0x061114,232));
+    rect(38,111,4,301,accent);
+    DrawTexturePro(scene.feed.texture,{0,0,384,-216},{50,123,347,168},{},0,rgb(0xbddfd3));
+    for(int k=0;k<42;k++)rect(50,123+4*k,347,1,alpha(ink,.34f));
+    rect(50,123,347,32,alpha(ink,.82f));
+    DrawCircleV({67,139},4,accent);
+    mono(locations[g.save.night-1],82,128,18,paper);
+    mono("HP "+num(f.health),385,128,18,f.health<35?coral:sea,1);
+    string title=work?(trace?"Trace passes":"Street defense"):g.traced?"Calls complete":g.defended?"Waiting for file 03":"Awaiting first crossing";
+    string progress=trace?num(f.contactsCleared())+"/3":work?num(f.wave)+"/"+num(f.rounds):num(g.defended+g.traced)+"/2";
+    bold(title,59,300,26,accent);
+    mono(progress,386,300,24,accent,1);
+    string detail=work?g.caseNote():g.traced?"All contacts accounted for":g.defended?"Dispatch is checking the log":"Stamp a pass or patrol early";
+    if(work && f.interrupted)detail=f.enemies.empty()?"Call paused at the door":num(f.enemies.size())+" mimics at the crossing";
+    mono(detail,59,339,19,paper);
+    mono(work?(trace?"Hold E near each contact":"Clear the street with UV"):"E  /  Rear door",59,373,18,muted);
+
 }
 void App::fieldHud(){
     auto& f=g.field;
@@ -361,7 +378,7 @@ void App::fieldHud(){
     auto tag=[&](Ground p,float h,C color,const string& name){
         Ground delta=p-f.player;
         float facing=f.ahead().dot(delta);
-        auto q=project({p.x,h,p.z});
+        P q=facing>.2f?project({p.x,h,p.z}):P{};
         if(facing<.2f || q.x<120 || q.x>1480){q.x=f.right().dot(delta)<0?112:1488;q.y=430;}
         q.y=std::clamp(q.y,151.f,691.f);
         string s=name+"  "+num(int(delta.length()+.5f))+"m";
@@ -370,8 +387,12 @@ void App::fieldHud(){
         mono(s,q.x,q.y-13,19,color,.5);
         DrawTriangle({q.x-6,q.y+19},{q.x,q.y+26},{q.x+6,q.y+19},color);
     };
-    if(f.finished && !f.atDoor())tag(door,3.7f,sea,"GATE 09");
-    if(target>=0 && f.enemies.empty() && f.scanning<0)tag(f.sites[target],2.28f,amber,"SCAN");
+    if(!f.atDoor())tag(door,3.48f,sea,"BOOTH");
+    if(f.atDoor()){
+        rect(608,683,384,52,alpha(ink,.92f));
+        bold("[E]  Enter booth",800,695,27,sea,.5f);
+    }
+    if(target>=0 && f.enemies.empty() && f.scanning<0)tag(f.sites[target],2.28f,amber,"#"+g.line[target].code);
     if(f.medkit && f.health<=60 && !f.atKit())tag(supplies,1.4f,sea,"MED");
     for(auto& e:f.enemies){
         Ground delta=e.pos-f.player;
@@ -401,12 +422,19 @@ void App::fieldHud(){
     rect(36,37,455,111,rgb(0x081317,220));rect(36,37,5,111,amber);
     mono("NIGHT "+two(g.save.night)+"    /    "+locations[g.save.night-1],62,52,21,amber,0,1);
     string task;
-    if(f.finished)task="Return to Gate 09";
+    if(f.finished)task=f.job==Call::Patrol?"Street patrol":"Sector clear";
     else if(f.delay>0)task="Wave "+num(f.wave+1)+" in "+num(int(ceilf(f.delay)))+"s";
     else if(f.wave || f.rounds)task="Wave "+num(f.wave)+" / "+num(f.rounds)+"     Hostiles  "+num(f.enemies.size());
     else if(!f.enemies.empty())task="Contain the outbreak";
-    else task="Contacts  "+num((f.scanned&1)+((f.scanned>>1)&1)+(f.scanned>>2))+" / 3";
+    else task="Contacts  "+num(f.contactsCleared())+" / 3";
     bold(task,60,88,34,paper);
+    rect(36,148,455,45,alpha(ink,.86f));
+    if(target>=0){
+        string record=g.admitted[target]?g.line[target].name:"Pass contact";
+        mono(record+"    #"+g.line[target].code,61,158,22,amber);
+    }else{
+        mono("GATE 09   /   "+two(g.right+g.mistakes)+" FILES   "+dollars(g.save.cash),61,158,20,sea);
+    }
     if(f.noteTime>0){
         float w=fonts.width(fonts.bold,f.note,25)+51;
         rect(800-w/2,62,w,53,rgb(0x071216,209));
@@ -427,7 +455,7 @@ void App::fieldHud(){
     }
     string hint;
     if(f.atKit())hint="[E]  Use medical cache";
-    else if(f.finished)hint=f.atDoor()?"[E]  Enter booth     /     [F]  More waves":"Return to the green door     /     [F]  More waves";
+    else if(f.finished)hint=f.job==Call::Patrol && !g.defended?"[F]  Start defense early    /    E at the door to return":"Return to the green door     /     [F]  More waves";
     else if(target>=0 && (f.sites[target]-f.player).length()<2.6f)hint="Hold [E]  Scan resident";
     else if(target>=0 && f.enemies.empty())hint="Approach the marked resident and hold [E]";
     else hint="Hold LMB to fire    /    [R] Recharge    /    [Q] Flash";

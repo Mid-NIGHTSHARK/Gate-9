@@ -45,7 +45,9 @@ struct Field {
     float noteTime=0;
     int health=100,cells=16,wave=0,rounds=0,kills=0,streak=0;
     int carrier=0,scanning=-1,scanned=0;
-    bool finished=false,medkit=true,practice=false;
+    bool finished=true,medkit=true,practice=false,interrupted=false;
+    float doorGrace=0,doorBuffer=0;
+    int contactsCleared()const{return (scanned&1)+((scanned>>1)&1)+(scanned>>2);}
     std::string note;
     std::array<Ground,3> sites{};
     std::vector<Enemy> enemies;
@@ -53,7 +55,8 @@ struct Field {
     Ground ahead()const{return {std::sin(yaw),-std::cos(yaw)};}
     Ground right()const{return {std::cos(yaw),std::sin(yaw)};}
     float eye()const{return 1.58f+.031f*std::sin(walk)*motion;}
-    bool atDoor()const{return (door-player).length()<2.5f;}
+    // Use the full illuminated entrance instead of a single point on the wall.
+    bool atDoor()const{return std::abs(player.x-door.x)<=2.25f && player.z>=door.z-2.95f;}
     bool atKit()const{return medkit && (supplies-player).length()<2.2f;}
     int nearest()const;
     void say(const std::string& text,float time=2.4f){note=text;noteTime=time;}

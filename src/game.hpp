@@ -33,7 +33,17 @@ struct Game {
     Save save;
     Field field;
     bool deployed=false,defended=false,traced=false;
-    int fieldKills=0;
+    std::array<bool,7> admitted{};
+    int watchIndex=-1;
+    float reportTime=0;
+    string report;
+    bool hasWork()const{return field.job!=Call::Patrol && !field.finished;}
+    bool canLeave()const{return !deployed && screen==Screen::Duty && incident==Incident::Quiet && phase!=Phase::Leave;}
+    void dispatch();
+    void assign(Call job);
+    void settle();
+    void message(const string& text){report=text;reportTime=4;}
+    string caseNote()const;
     Call call() const;
     bool deploy();
     void patrol(float dt,const Input& input);

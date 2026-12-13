@@ -185,7 +185,7 @@ void Scene::city(const Game& g){
     }
     if(f.job==Call::Trace)for(int i=0;i<3;i++)if(!(f.scanned&(1<<i))){
         V p=atHeight(f.sites[i]);
-        human(p,(i*7+g.save.night*3)%20,0,atan2f(cam.position.x-p.x,cam.position.z-p.z)*RAD2DEG);
+        human(p,g.admitted[i] || i==f.carrier?g.line[i].style:(g.line[i].style+5)%20,0,atan2f(cam.position.x-p.x,cam.position.z-p.z)*RAD2DEG);
         tube(p+Y*.008f,p+Y*.015f,.75f,rgb(0x367d88));
         if(i==f.scanning)tube(p+Y*(.14f+1.7f*f.progress),p+Y*(.17f+1.7f*f.progress),.54f,glow(0x5effee));
     }
@@ -224,7 +224,7 @@ void Scene::city(const Game& g){
         auto pt=[&](int j){return atHeight(f.pulseCenter,.22f)+v(cosf(j*PI/32),0,sinf(j*PI/32))*r;};
         for(int j=0;j<64;j++)beam(pt(j),pt(j+1),.097f,.085f,glow(0x72faff));
     }
-    emitter(f);
+    if(g.deployed)emitter(f);
 }
 void Scene::emitter(const Field& f){
     V dir=Vector3Normalize(cam.target-cam.position),right=Vector3Normalize(Vector3CrossProduct(dir,Y));

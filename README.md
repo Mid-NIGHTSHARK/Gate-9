@@ -2,7 +2,7 @@
 
 One night guard, eighteen travelers and three nights on the quarantine line. Screen travelers at the tunnel checkpoint, step outside to fight mimic waves and answer infection calls from the city.
 
-**Jump straight into combat** by pressing **E** after starting a shift. You can also inspect the first arrival and wait for the perimeter alarm.
+**Press E to step outside.** Press F there to start the defense early, or check the first traveler and wait for the perimeter call. At the green Gate 09 door, tap E to return at any time.
 
 ## Quick build
 
@@ -41,9 +41,13 @@ Click the instruments or their labels at the desk. Press **H** to switch between
 
 ## Outside the cabin
 
-The file timer pauses while you are outside. Your first deployment each night starts a **wave defense**. Hold off two waves on nights one and two, then three on night three. Runners close in quickly and brutes take more UV hits. Red dots on the radar show threats.
+**The green door always lets you back in.** Tap E near the entrance, even mid-wave or during a trace. A green marker points back to the booth. The street pauses while you work the desk, and the file timer pauses outside. Your health, UV charge, enemies and completed scans stay with the current shift. Leaving the game still resets to the start of the night.
 
-After the third traveler each night, **city dispatch** reports an infected resident. If a shutter emergency is in progress, resolve that first. Follow the amber markers through South Market, the tram depot or Ward 12. Get close to each resident and hold E to scan. Clear all three contacts and contain the outbreak. The dual scanner upgrade also speeds up these scans.
+**Protect the crossing.** The rear camera shows the street while the permit is lowered. After the first file closes, dispatch calls in a swarm. A false approval on the first file adds a runner to each remaining defense wave. Clear two waves on nights one and two, then three on night three.
+
+**Follow the paperwork.** After file three and the defense, dispatch asks you to trace the first three passes. Look for their numbers on the amber markers. People you admitted can reappear on the street. A denied pass leads to a local contact. If you let a mimic through, track the infected identity. Otherwise, one of the passes has been copied. Hold E near each contact, scan all three and contain the outbreak. The dual scanner upgrade speeds up these scans. Finishing the trace can flag a suspicious pass still in the desk queue.
+
+You can finish more files before responding to a call. Both calls and the remaining inspections must be complete before payroll. A shutter emergency takes priority over leaving the booth.
 
 | Street control | Action |
 | --- | --- |
@@ -52,11 +56,11 @@ After the third traveler each night, **city dispatch** reports an infected resid
 | Left mouse | Hold to fire the UV blaster. Only mimics take damage. |
 | R | Recharge the 16-shot cell early. An empty cell recharges automatically. |
 | Q | Flash nearby mimics and push them away. Seven-second cooldown. |
-| E | Hold near a resident to scan. Tap near the green medical cache to heal or at the booth door to return after clearance. |
-| F | Start two more waves once the area is clear. |
+| E | Hold near a resident to scan. Tap near the green medical cache to heal or at the booth door to return at any time. |
+| F | Start the defense early or request two optional waves after clearance. |
 | H / Esc | Read the street guide or pause. Both release the mouse. |
 
-The medical cache works once per outing. Five consecutive takedowns without getting hit restore 15 health. At zero health the patrol is lost and you can retry the night. When the sector is clear, walk back to the marked green **Gate 09** door. Each required mission pays $8 on return. Extra waves count toward the shift tally without paying another bonus.
+The medical cache works once per night. A correct stamp restores 8 health, and five consecutive takedowns without getting hit restore 15. Each required mission pays $8 and restores 25 health when you return or start extra waves. Optional waves count toward the shift tally without paying another bonus. At zero health you can retry the night.
 
 ## First inspection
 
@@ -168,7 +172,7 @@ make test         # headless C++ rules tests
 ./build/gate9 --smoke
 ```
 
-The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded campaigns with 600 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
+The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls, checks that a single E press cannot reopen the door, and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded campaigns with 600 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
 
 The Makefile uses the installed static Raylib library on macOS. Fonts use local system faces with a built-in Raylib fallback. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code. The app includes Raylib's license in its Resources folder.
 

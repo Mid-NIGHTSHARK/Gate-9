@@ -31,7 +31,11 @@ struct App {
     void restore();
     void begin(Save s);
     void frame();
-    void update();
+    void update(const Input* scripted=nullptr);
+    void syncCursor();
+    bool streetFeed()const;
+    bool doorClick=false;
+    float crossing=0;
     void render();
     void demo(int shot);
     void title();

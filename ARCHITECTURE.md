@@ -10,6 +10,6 @@ Build a first-person checkpoint and street patrol in C++17 and Raylib. Use metre
 
 ## Field missions
 
-The desk and street share one campaign. During a deployment, `Game::patrol` consumes movement and action input while `Game::tick` preserves the suspended inspection. The dispatch check waits until any outstanding shutter threat is resolved. Returning through the cabin door settles the mission payment once and resumes the queue. Shift saves keep the existing format.
+The desk and street share one campaign. The frame router reads E once before choosing a side of the door. The HUD only queues mouse requests. During a deployment, `Game::patrol` consumes movement and action input while `Game::tick` preserves the suspended inspection. The dispatch check waits until any outstanding shutter threat is resolved. Returning pauses the street, even during combat. Completed jobs settle once. Dispatch works from the first three pass records, and a completed trace can mark a remaining file. The rear camera renders the same street state without the first-person overlay. Shift saves keep the existing format.
 
 Street simulation uses an XZ ground plane and independent look angles. The scene converts ground positions into world coordinates for models, the first-person view and markers. The headless pilot in `tests/patrol.hpp` uses the same input structure as the player to exercise movement, scans, wave combat and extraction.

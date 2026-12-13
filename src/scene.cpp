@@ -451,7 +451,7 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
         if(g.scan[Violet]>0 && !g.ready(Violet))mode=1;
         if(g.scan[Heat]>0 && !g.ready(Heat))mode=2+g.person().temp*.001f;
     }
-    bool street=g.deployed && !menu && !cctv;
+    bool street=!menu && (g.deployed || (cctv && !g.warning()));
     if(street){visitor=cam.position;mode=0;}
     Vector4 state{t,power,street?-1.f:menu||cctv?0.f:1.f,mode};
     SetShaderValue(world,eyeLoc,&cam.position,SHADER_UNIFORM_VEC3);

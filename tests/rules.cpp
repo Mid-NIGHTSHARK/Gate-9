@@ -37,7 +37,7 @@ int main(){
                 assert(!g.use(Refuse));
             }
             advance(g,4);
-            assert(!g.mistakes && g.right==n+4 && g.defended && g.traced && g.fieldKills>10);
+            assert(!g.mistakes && g.right==n+4 && g.defended && g.traced && g.field.kills>10);
             if(n==3){assert(g.screen==Screen::Won);break;}
             assert(g.screen==Screen::Shop && g.buy(n) && !g.buy(n));
             auto s=g.save;s.night++;g.begin(s);
@@ -45,7 +45,7 @@ int main(){
     }
     for(int scenario=0;scenario<4;scenario++){
         Game g;g.begin({42,1,100,scenario==2?4:scenario==3?9:0});
-        g.index=4;g.line.back().fault=Fault::Pulse;
+        g.defended=g.traced=true;g.index=4;g.line.back().fault=Fault::Pulse;
         until(g,Phase::Inspect);g.use(Admit);
         assert(g.warning()==(scenario==3));
         advance(g,7);assert(g.danger());
@@ -65,15 +65,58 @@ int main(){
     Game outside;outside.begin({29});until(outside,Phase::Inspect);
     float left=outside.left;assert(outside.deploy());
     assert(!outside.use(Admit));outside.tick(4);assert(left==outside.left);
+    Input more;more.again=true;outside.patrol(.1f,more);
     for(int i=0;i<550;i++)outside.patrol(.05f,{});
     assert(outside.screen==Screen::Fallen);
-    outside.begin({29});assert(respond(outside));
-    assert(outside.defended && outside.fieldKills>0 && outside.save.cash==28);
+    outside.begin({29});outside.index=1;assert(respond(outside));
+    assert(outside.defended && outside.field.kills>0 && outside.save.cash==28);
     assert(outside.deploy() && outside.field.finished);
-    Input more;more.again=true;outside.patrol(.1f,more);
+    outside.patrol(.1f,more);
     assert(!outside.field.finished && outside.field.practice);
-    outside.extract();assert(outside.deployed);
+    outside.extract();assert(!outside.deployed);assert(outside.deploy());
     for(int i=0;i<1800 && outside.deployed;i++)outside.patrol(.033f,pilot(outside.field));
     assert(!outside.deployed && outside.save.cash==28);
+    // The same door works before the first file, during waves and in the middle
+    // of a trace. Visits cannot refresh supplies, remove enemies or duplicate pay.
+    Game gate;gate.begin({83});
+    Input doorKey;doorKey.pressed=true;doorKey.interact=true;
+    assert(gate.deploy() && gate.field.finished);
+    gate.patrol(.016f,doorKey);assert(!gate.deployed && gate.save.cash==20);
+    assert(gate.deploy());gate.field.player={0,.15f};
+    gate.patrol(.02f,doorKey);assert(gate.deployed);
+    Input back;back.forward=-1;
+    for(int k=0;k<10;k++)gate.patrol(.02f,back);
+    assert(!gate.deployed);
+    until(gate,Phase::Inspect);gate.line[0].fault=Fault::Cargo;
+    gate.use(Admit);advance(gate,3.3f);
+    assert(gate.call()==Call::Defense && gate.deploy());
+    gate.patrol(2.1f,{});assert(gate.field.enemies.size()==5);
+    gate.field.health=47;gate.field.cells=6;gate.field.medkit=false;
+    gate.field.player={2.f,3.1f};gate.patrol(.016f,doorKey);
+    assert(!gate.deployed && gate.field.interrupted && !gate.defended);
+    advance(gate,3.5f);assert(gate.phase==Phase::Inspect);
+    assert(gate.field.health==47 && gate.field.enemies.size()==5);
+    assert(!gate.field.medkit && gate.field.cells==6);
+    gate.use(Pass);float timer=gate.left;
+    assert(respond(gate) && gate.defended && gate.left==timer && gate.showPass);
+    assert(gate.save.cash==-2);
+    gate.index=3;gate.line[2].fault=Fault::Cold;gate.admitted[2]=true;
+    gate.line[3].fault=Fault::Ink;gate.dispatch();
+    assert(gate.call()==Call::Trace && gate.deploy() && gate.field.carrier==2);
+    gate.field.player=gate.field.sites[0]+Ground{0,1};
+    Input scan;scan.interact=true;
+    for(int i=0;i<70;i++)gate.patrol(.016f,scan);
+    assert(gate.field.scanned==1);
+    gate.patrol(.016f,doorKey);assert(gate.deployed);
+    gate.field.player={-1.5f,3};gate.patrol(.016f,doorKey);
+    assert(!gate.deployed && gate.field.scanned==1 && !gate.traced);
+    assert(respond(gate) && gate.traced && gate.watchIndex==3);
+    int paid=gate.save.cash;assert(paid==6 && gate.deploy());
+    gate.patrol(.01f,doorKey);assert(!gate.deployed && gate.save.cash==paid);
+    // Deferring both calls allows desk work but cannot silently end the shift.
+    Game late;late.begin({4});late.index=4;late.phase=Phase::Clear;
+    late.tick(1);assert(late.screen==Screen::Duty && respond(late));
+    assert(late.call()==Call::Trace && respond(late));
+    late.tick(.1f);assert(late.screen==Screen::Shop);
     std::cout<<"100 full campaigns, 600 field missions, timeout, insolvency, breach and equipment checks passed.\n";
 }
