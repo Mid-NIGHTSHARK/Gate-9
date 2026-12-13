@@ -1,6 +1,7 @@
 #include "draw.hpp"
 #include "shaders.hpp"
 #include <random>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace gate {
@@ -12,9 +13,27 @@ Font Fonts::get(const char* a,const char* b,int size){
     return ft;
 }
 void Fonts::load(){
+#if defined(_WIN32)
+    const char* root=std::getenv("SystemRoot");
+    string dir=string(root?root:"C:/Windows")+"/Fonts/";
+    mono=get((dir+"consola.ttf").c_str(),(dir+"cour.ttf").c_str(),48);
+    display=get((dir+"impact.ttf").c_str(),(dir+"arialbd.ttf").c_str(),256);
+    bold=get((dir+"arialbd.ttf").c_str(),(dir+"segoeuib.ttf").c_str(),62);
+#elif defined(__APPLE__)
     mono=get("/System/Library/Fonts/Monaco.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",48);
     display=get("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",256);
     bold=get("/System/Library/Fonts/Supplemental/Arial Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",62);
+#else
+    string dir="/usr/share/fonts/truetype/dejavu/";
+    for(auto folder:{"/usr/share/fonts/dejavu/","/usr/share/fonts/dejavu-sans-fonts/","/usr/share/fonts/TTF/"})
+        if(FileExists((string(folder)+"DejaVuSans-Bold.ttf").c_str()))dir=folder;
+    mono=get((dir+"DejaVuSansMono.ttf").c_str(),"/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",48);
+    display=get((dir+"DejaVuSansCondensed-Bold.ttf").c_str(),(dir+"DejaVuSans-Bold.ttf").c_str(),256);
+    bold=get((dir+"DejaVuSans-Bold.ttf").c_str(),"/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",62);
+#endif
+    // Keep wider substitute fonts inside the original sign and instrument labels.
+    displayScale=std::min(1.f,144.f/MeasureTextEx(display,"GATE",100,0).x);
+    boldScale=std::min(1.f,400.f/MeasureTextEx(bold,"APPROVE",100,0).x);
 }
 void Fonts::close(){
     for(Font f:{mono,display,bold})if(f.texture.id!=GetFontDefault().texture.id)UnloadFont(f);

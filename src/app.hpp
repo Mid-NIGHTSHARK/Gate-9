@@ -2,6 +2,7 @@
 #include "draw.hpp"
 #include "audio.hpp"
 #include <optional>
+#include <filesystem>
 namespace gate {
 const C amber=rgb(0xffb343),paper=rgb(0xeee9d8),muted=rgb(0xa8bbb8),ink=rgb(0x0c1517),sea=rgb(0x7ce6c1),coral=rgb(0xff7957);
 inline string num(int x){return std::to_string(x);}
@@ -17,7 +18,7 @@ struct App {
     Camera cam{};
     RenderTexture canvas{};
     std::optional<Save> checkpoint;
-    string path;
+    std::filesystem::path path;
     bool paused=false,manual=false,quit=false,test=false,click=false,hover=false,saveError=false;
     float clock=0,dt=0,yaw=0,pitch=0,zoom=0,tween=0,entry=0;
     int hot=-1;

@@ -58,12 +58,21 @@ inline void oval(V p,V s,C c,int rings=7,int sides=12){
 }
 struct Fonts {
     Font mono{},display{},bold{};
+    float displayScale=1,boldScale=1;
+    float scale(Font f) const {
+        if(f.texture.id==display.texture.id)return displayScale;
+        if(f.texture.id==bold.texture.id)return boldScale;
+        return 1;
+    }
     Font get(const char* a,const char* b,int size);
     void load();
     void close();
-    float width(Font f,const string& s,float h,float kern=0) const {return MeasureTextEx(f,s.c_str(),h,kern).x;}
+    float width(Font f,const string& s,float h,float kern=0) const {return scale(f)*MeasureTextEx(f,s.c_str(),h,kern).x;}
     void text(Font f,const string& s,float x,float y,float h,C c,float kern=0,float align=0) const {
-        DrawTextEx(f,s.c_str(),{x-align*width(f,s,h,kern),y},h,kern,c);
+        float stretch=scale(f);
+        if(stretch!=1){rlPushMatrix();rlScalef(stretch,1,1);}
+        DrawTextEx(f,s.c_str(),{(x-align*width(f,s,h,kern))/stretch,y},h,kern,c);
+        if(stretch!=1)rlPopMatrix();
     }
 };
 struct Halo{V p;float size;C color;};

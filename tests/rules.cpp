@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG  // The rules tests use assertions even in a Release build.
+#endif
 #include "game.hpp"
 #include <cassert>
 #include <iostream>

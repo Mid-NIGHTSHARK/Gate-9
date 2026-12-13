@@ -1,8 +1,6 @@
 #include "app.hpp"
 #include <fstream>
 #include <cstdlib>
-#include <cstdio>
-#include <filesystem>
 #include <iostream>
 
 namespace gate {
@@ -13,18 +11,29 @@ void App::load(){
     fonts.load();scene.load(fonts);canvas=LoadRenderTexture(1600,900);
     SetTextureFilter(canvas.texture,TEXTURE_FILTER_BILINEAR);
     audio.load();
-    if(test){path="build/smoke-checkpoint.txt";return;}
-    const char* home=std::getenv("HOME");
-    if(!home){saveError=true;return;}
-#ifdef __APPLE__
-    path=string(home)+"/Library/Application Support/Gate 9";
+    if(test)path="build";
+    else{
+#if defined(_WIN32)
+        const wchar_t* local=_wgetenv(L"LOCALAPPDATA");
+        if(!local || !*local){saveError=true;return;}
+        path=std::filesystem::path(local)/"Gate 9";
+#elif defined(__APPLE__)
+        const char* home=std::getenv("HOME");
+        if(!home || !*home){saveError=true;return;}
+        path=std::filesystem::path(home)/"Library/Application Support/Gate 9";
 #else
-    path=string(home)+"/.local/share/gate9";
+        const char* data=std::getenv("XDG_DATA_HOME");
+        const char* home=std::getenv("HOME");
+        if(data && *data=='/')path=std::filesystem::path(data)/"gate9";
+        else if(home && *home)path=std::filesystem::path(home)/".local/share/gate9";
+        else {saveError=true;return;}
 #endif
+    }
     std::error_code ec;
     std::filesystem::create_directories(path,ec);
     if(ec){path.clear();saveError=true;return;}
-    path+="/shift.txt";
+    path/=test?"smoke-checkpoint.txt":"shift.txt";
+    if(test)return;
     restore();
 }
 void App::restore(){
@@ -38,10 +47,13 @@ void App::restore(){
 void App::store(Save s){
     checkpoint=s;
     if(path.empty())return;
-    std::ofstream out(path+".tmp");
+    auto temp=path;temp+=".tmp";
+    std::ofstream out(temp);
     out<<"G9v1 "<<s.seed<<' '<<s.night<<' '<<s.cash<<' '<<s.gear<<' '<<s.errors<<' '<<s.scares<<'\n';
     out.close();
-    saveError=!out || std::rename((path+".tmp").c_str(),path.c_str())!=0;
+    std::error_code ec;
+    if(out)std::filesystem::rename(temp,path,ec);
+    saveError=!out || bool(ec);
 }
 void App::begin(Save s){
     store(s);g.begin(s);paused=manual=false;zoom=yaw=pitch=tween=entry=0;

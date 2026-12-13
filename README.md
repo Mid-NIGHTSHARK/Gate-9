@@ -2,6 +2,16 @@
 
 A first-person inspection game for one night guard, eighteen travelers and three increasingly short shifts. Work from your seat in a tunnel checkpoint. Check each traveler before the clock runs down, keep your wages above water, and seal the glass when something comes back.
 
+## Quick build
+
+From the repository root, run the command for your system after [installing the prerequisites](#build-from-source).
+
+| Platform | Build | Play |
+| --- | --- | --- |
+| Windows (PowerShell) | `.\build.bat` | `.\build\cmake\bin\gate9.exe` |
+| Linux (desktop) | `./build.sh` | `./build/cmake/bin/gate9` |
+| macOS | `make app` | Open **Gate 9.app** |
+
 ## Play on macOS
 
 If you cloned the repository, [build from source](#build-from-source) with `make app` first.
@@ -45,11 +55,81 @@ Night one gives 55 seconds per file, night two gives 44 and night three gives 36
 
 Click an item's price in Requisitions between nights. The CCTV link provides an early live view, the dual scanner runs UV and thermal together, the deadbolt prevents one missed breach per shift and the trip alarm adds three seconds to the response window. Purchases persist for the rest of the run. Survive all three audits to see daylight. A flawless run earns a separate ending.
 
-**Continue** restarts the current night with the same queue, opening balance and equipment. The game saves when you begin a night, reach the shop and buy gear. A new shift replaces the previous checkpoint. On macOS the file is `~/Library/Application Support/Gate 9/shift.txt`.
+**Continue** restarts the current night with the same queue, opening balance and equipment. The game saves when you begin a night, reach the shop and buy gear. A new shift replaces the previous checkpoint. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
 
 ## Build from source
 
-The tested stack is Apple Clang, C++17, Raylib 6.0, pkg-config and GNU Make on Apple Silicon. The renderer uses OpenGL 3.3 shaders. If building on another Mac, install the Xcode Command Line Tools and the following Homebrew packages first.
+Windows and Linux use CMake 3.25 or newer, a C compiler and a C++17 compiler. The first build downloads Raylib 6.0 from GitHub and verifies its SHA-256 checksum. No separate Raylib installation is needed. Playing requires a desktop with OpenGL 3.3 support.
+
+Download and extract the source ZIP, or clone the project with Git.
+
+```sh
+git clone https://github.com/Mid-NIGHTSHARK/Gate-9.git
+cd Gate-9
+```
+
+### Windows
+
+Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++**, including MSVC, a Windows SDK and CMake tools. Open **Developer PowerShell for VS** in the Gate-9 directory.
+
+```powershell
+.\build.bat
+.\build\cmake\bin\gate9.exe
+```
+
+### Linux
+
+The build command is the same across distributions. Install the tools and development headers using your distribution's package manager first. Check `cmake --version` and use a [newer CMake](https://cmake.org/download/) if your package is older than 3.25.
+
+**Debian, Ubuntu and Linux Mint**
+
+```sh
+sudo apt update
+sudo apt install build-essential cmake libasound2-dev libgl1-mesa-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev
+```
+
+**Fedora**
+
+```sh
+sudo dnf install gcc gcc-c++ make cmake alsa-lib-devel mesa-libGL-devel libX11-devel libXrandr-devel libXi-devel libXcursor-devel libXinerama-devel libatomic
+```
+
+**Arch Linux and Manjaro**
+
+```sh
+sudo pacman -S --needed base-devel cmake alsa-lib mesa libglvnd libx11 libxrandr libxi libxcursor libxinerama
+```
+
+**openSUSE**
+
+```sh
+sudo zypper install gcc gcc-c++ make cmake alsa-devel Mesa-libGL-devel libX11-devel libXrandr-devel libXi-devel libXcursor-devel libXinerama-devel libatomic1
+```
+
+**Other desktop distributions** need equivalent packages for GCC or Clang, Make, CMake, ALSA, OpenGL, X11, Xrandr, Xi, Xcursor and Xinerama. See [Raylib's Linux dependency guide](https://github.com/raysan5/raylib/wiki/Working-on-GNU-Linux) for additional distributions. The default build uses X11 or XWayland.
+
+Run these commands from the project directory on any supported Linux desktop.
+
+```sh
+./build.sh
+./build/cmake/bin/gate9
+```
+
+If a ZIP extraction dropped the executable bit, use `sh build.sh`. To build for native Wayland only, install the Wayland development headers, scanner, protocols, pkg-config and xkbcommon development headers, then run `./build.sh -DGLFW_BUILD_WAYLAND=ON -DGLFW_BUILD_X11=OFF`.
+
+### Manual CMake build and tests
+
+These commands work in both PowerShell and a POSIX shell. The first two are equivalent to the build scripts. The last runs the headless campaign tests.
+
+```sh
+cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build/cmake --config Release --parallel
+ctest --test-dir build/cmake -C Release --output-on-failure
+```
+
+### macOS
+
+Install the Xcode Command Line Tools and the following Homebrew packages first.
 
 ```sh
 xcode-select --install  # only if command line tools are missing
@@ -68,7 +148,7 @@ make test         # headless C++ rules tests
 
 The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded campaigns plus breach, timeout, equipment and payroll cases.
 
-The Makefile uses the installed static Raylib library on macOS. A pkg-config build path for Linux is also included but has not been tested. Fonts use local system faces with a built-in Raylib fallback. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code. The app includes Raylib's license in its Resources folder.
+The Makefile uses the installed static Raylib library on macOS. Fonts use local system faces with a built-in Raylib fallback. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code. The app includes Raylib's license in its Resources folder.
 
 ## Code map
 
