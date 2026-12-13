@@ -6,11 +6,13 @@ namespace gate {
 inline Input pilot(const Field& f){
     Input i;
     Ground goal=door;
+    float height=1.17f;
     if(!f.enemies.empty()){
         const Enemy* e=&f.enemies.front();
         for(const auto& other:f.enemies)
             if((other.pos-f.player).length()<(e->pos-f.player).length())e=&other;
         goal=e->pos;
+        height=e->core();
         i.fire=true;
         i.burst=(goal-f.player).length()<4;
     }else if(f.nearest()>=0){
@@ -22,7 +24,7 @@ inline Input pilot(const Field& f){
     }
     Ground dir=goal-f.player;
     i.lookX=std::atan2(dir.x,-dir.z)-f.yaw;
-    i.lookY=std::atan2(1.17f-f.eye(),dir.length())-f.pitch;
+    i.lookY=std::atan2(height-f.eye(),dir.length())-f.pitch;
     return i;
 }
 inline bool respond(Game& g){

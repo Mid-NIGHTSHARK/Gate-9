@@ -24,25 +24,35 @@ constexpr Ground districts[][3]={
 };
 constexpr const char* locations[]={"South market","Tram depot","Ward 12"};
 enum class Call { Patrol, Defense, Trace };
-enum class Kind { Walker, Runner, Brute };
+enum class Kind { Walker, Runner, Brute, Siren };
 struct Enemy {
     Ground pos;
     Kind kind=Kind::Walker;
     int hp=2,maxHp=2;
     float stagger=0,flash=0,attack=.6f,age=0,angle=0;
-    float scale()const{return kind==Kind::Brute?1.37f:kind==Kind::Runner?.82f:1.f;}
+    Ground aim{};
+    float windup=0,lunge=0;
+    bool warden=false,enraged=false;
+    float warning()const{return kind==Kind::Siren?1.45f:kind==Kind::Brute?1.1f:.75f;}
+    float radius()const{return warden?4.45f:kind==Kind::Brute?3.6f:kind==Kind::Siren?2.15f:.94f;}
+    float core()const{return kind==Kind::Siren?2.15f+.19f*std::sin(age*3):kind==Kind::Runner?.93f:1.32f*scale();}
+    float scale()const{return warden?1.69f:kind==Kind::Brute?1.37f:kind==Kind::Runner?.82f:1.f;}
 };
 struct Burst {Ground pos;float height,age;bool killed;};
+struct Link {Ground pos;float height;};
 struct Input {
     float forward=0,side=0,lookX=0,lookY=0;
-    bool sprint=false,fire=false,burst=false,vent=false,interact=false,pressed=false,again=false;
+    bool sprint=false,fire=false,burst=false,vent=false,interact=false,pressed=false,again=false,dash=false,chain=false;
 };
 struct Field {
     Call job=Call::Patrol;
     Ground player{0,1.6f},impact{},pulseCenter{};
     float yaw=0,pitch=-.06f,walk=0,motion=0,step=0,clock=0;
     float delay=0,shot=0,impactY=0,hit=0,pulse=0,vent=0,damage=0,progress=0;
-    float noteTime=0;
+    Ground drift{};
+    float noteTime=0,dash=0,cooldown=0,arc=0,critical=0;
+    int charge=50;
+    std::vector<Link> links;
     int health=100,cells=16,wave=0,rounds=0,kills=0,streak=0;
     int carrier=0,scanning=-1,scanned=0;
     bool finished=true,medkit=true,practice=false,interrupted=false;

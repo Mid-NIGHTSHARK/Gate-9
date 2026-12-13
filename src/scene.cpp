@@ -43,6 +43,7 @@ void Scene::load(Fonts& f){
     post=LoadShaderFromMemory(nullptr,finalFS);
     if(world.id==rlGetShaderIdDefault() || post.id==rlGetShaderIdDefault())throw std::runtime_error("OpenGL 3.3 shader unavailable");
     eyeLoc=GetShaderLocation(world,"eye");subLoc=GetShaderLocation(world,"subject");
+    threatLoc=GetShaderLocation(world,"threats[0]");fxLoc=GetShaderLocation(world,"streetFx");
     stateLoc=GetShaderLocation(world,"state");clockLoc=GetShaderLocation(post,"clockFx");
     constexpr int N=512;
     Image im=GenImageColor(N,N,WHITE);
@@ -231,6 +232,13 @@ void Scene::human(V p,int style,float stride,float turn,bool monster){
     for(int s:{-1,1}){
         V shoulder={s*.243f,1.325f,0},elbow={s*.325f,1.08f,-s*stride*.14f},hand={s*.307f,.836f,.07f-s*stride*.29f};
         if(monster){
+            for(int j=0;j<3;j++){
+                V root=shoulder+v(s*.025f*j,-j*.046f,0);
+                V tip=root+v(s*(.17f+.067f*j),.38f-.095f*j,-.14f);
+                tube(root,tip,.083f,black,0,5);
+                tube(root+Z*.084f,tip,.012f,glow(0xff3214),0,4);
+                beam({s*.04f,1.31f-.065f*j,.261f},{s*.18f,1.42f-.085f*j,.195f},.012f,.012f,glow(0xee3512));
+            }
             float reach=s*stride;
             elbow={s*(.43f-.079f*reach),1.18f-.11f*reach,.18f+.14f*reach};
             hand={s*(.333f-.162f*reach),1.47f-.34f*fabsf(reach),.39f+.29f*reach};
@@ -248,6 +256,10 @@ void Scene::human(V p,int style,float stride,float turn,bool monster){
         box({s*.126f,1.164f,.213f},.138f,.1f,.032f,shade(cloth,.81f));
         box({s*.126f,1.207f,.233f},.145f,.029f,.015f,cloth);
         if(style%3==1)beam(shoulder+v(0,.018f,.128f),{s*.164f,1.09f,.232f},.043f,.018f,black);
+    }
+    if(monster){
+        oval({0,1.313f,.266f},{.076f,.084f,.05f},glow(0xff421e));
+        oval({0,1.313f,.31f},{.025f,.045f,.017f},glow(0xffc187));
     }
     box({0,1.056f,.249f},.012f,.464f,.017f,metal);
     for(int i=0;i<5;i++)box({.031f,1.235f-.082f*i,.251f},.014f,.014f,.012f,black);
@@ -379,7 +391,8 @@ void Scene::booth(const Game& g){
     box({-.878f,1.158f,.528f},.361f,.149f,.034f,black);
     for(int i=0;i<4;i++)box({-.878f,1.113f+i*.031f,.548f},.32f,.017f,.01f,dark?iron:glow(g.scan[Violet]>0?0xcb83ff:0x7953c4));
     if(!dark)light({-.875f,1.16f,.566f},.57f,0x7641fe);
-    for(int i=0;i<7;i++)box({-.993f+i*.026f,1.01f,.528f},.01f,.049f,.014f,metal);
+    for(int i=0;i<10;i++)box({-1.046f+i*.025f,1.015f,.528f},.016f,.047f,.014f,
+                             !dark && i*10<g.field.charge?glow(0x56eaff):metal);
     tube({-.743f,1.012f,.515f},{-.743f,1.012f,.557f},.033f,metal);
     for(int i=0;i<9;i++)box({-1.034f+i*.041f,1.281f,.347f},.016f,.005f,.191f,black);
     // Thermal reader, cradle and coiled cable
@@ -452,7 +465,19 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
         if(g.scan[Heat]>0 && !g.ready(Heat))mode=2+g.person().temp*.001f;
     }
     bool street=!menu && (g.deployed || (cctv && !g.warning()));
-    if(street){visitor=cam.position;mode=0;}
+    if(street){
+        visitor=cam.position;mode=0;
+        const Field& f=g.field;
+        Vector4 threats[12]{};
+        int count=0;
+        for(const auto& e:f.enemies){
+            if(count==12)break;
+            threats[count++]={e.pos.x,e.pos.z,e.core(),float(e.kind)};
+        }
+        if(count)SetShaderValueV(world,threatLoc,threats,SHADER_UNIFORM_VEC4,count);
+        Vector4 fx{float(count),f.arc/.36f,f.shot/.155f,float(g.save.night)};
+        SetShaderValue(world,fxLoc,&fx,SHADER_UNIFORM_VEC4);
+    }
     Vector4 state{t,power,street?-1.f:menu||cctv?0.f:1.f,mode};
     SetShaderValue(world,eyeLoc,&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,subLoc,&visitor,SHADER_UNIFORM_VEC3);

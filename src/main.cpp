@@ -113,6 +113,8 @@ void App::update(const Input* scripted){
             i.fire=!changed && crossing<=.16f && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
             i.interact=IsKeyDown(KEY_E);i.pressed=interact;
             i.vent=IsKeyPressed(KEY_R);i.burst=IsKeyPressed(KEY_Q);
+            i.dash=IsKeyPressed(KEY_SPACE);
+            i.chain=IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) || IsKeyPressed(KEY_C);
             i.again=IsKeyPressed(KEY_F);
             g.patrol(dt,scripted?*scripted:i);
             click=false;
@@ -140,7 +142,7 @@ void App::update(const Input* scripted){
         const auto& f=g.field;
         V eye={f.player.x,f.eye(),f.player.z};
         V dir={f.ahead().x*cosf(f.pitch),sinf(f.pitch),f.ahead().z*cosf(f.pitch)};
-        cam={eye,eye+dir,Y,71,CAMERA_PERSPECTIVE};
+        cam={eye,eye+dir,Y,71+7*sinf(PI*f.dash/.28f),CAMERA_PERSPECTIVE};
     }else if(g.screen==Screen::Title || g.screen==Screen::Won || g.screen==Screen::Fired || g.screen==Screen::Shop){
         V eye={-.22f+.08f*sinf(clock*.27f),1.40f,6.41f};
         cam={eye,eye+v(-.198f,.037f,-1.f),Y,52,CAMERA_PERSPECTIVE};
@@ -236,11 +238,26 @@ int main(int argc,char** argv){
         shot("dispatch");
         app.g.deploy();
         app.g.patrol(2.1f,{});
-        for(int i=0;i<77;i++)app.g.patrol(.03f,{});
+        for(int i=0;i<62;i++)app.g.patrol(.03f,{});
+        shot("warning");
+        for(int i=0;i<24;i++)app.g.patrol(.03f,{});
         shot("field");verifyReturn();shot("resumed");
         doorPress();if(!app.g.deployed || app.g.field.enemies.empty())return 15;
         app.g.field.yaw=PI;app.g.field.player={0,-3.9f};
         shot("door");
+        app.g.field.yaw=0;app.g.field.player={0,1.6f};app.g.field.charge=100;
+        Input arc;arc.chain=true;app.update(&arc);
+        if(app.g.field.links.size()<2 || app.g.field.charge)return 16;
+        shot("lightning");
+        Input dodge;dodge.dash=true;dodge.side=1;app.update(&dodge);
+        if(!app.g.field.dash)return 17;
+        shot("dash");
+        app.begin({77,3});app.g.index=1;app.g.deploy();
+        auto& arena=app.g.field;
+        arena.delay=0;arena.wave=2;arena.noteTime=0;
+        app.g.nextWave();
+        for(int i=0;i<102;i++)app.g.patrol(.03f,{});
+        shot("warden");
         app.begin({77,1});app.g.defended=true;app.g.index=3;
         shot("city-call");
         app.g.deploy();app.g.field.player={-4.4f,-10.86f};

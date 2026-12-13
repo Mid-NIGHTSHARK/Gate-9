@@ -53,12 +53,18 @@ You can finish more files before responding to a call. Both calls and the remain
 | --- | --- |
 | WASD / mouse | Move and look around. |
 | Shift | Sprint. |
-| Left mouse | Hold to fire the UV blaster. Only mimics take damage. |
+| Space | Dash in your movement direction, or forward if standing still. You are immune during the dash. Recharges in 2.2 seconds. |
+| Left mouse | Hold to fire the UV blaster. Glowing core hits deal double damage. Only mimics take damage. |
+| Right mouse or C | At 100% arc charge, face a mimic to release chain lightning. |
 | R | Recharge the 16-shot cell early. An empty cell recharges automatically. |
-| Q | Flash nearby mimics and push them away. Seven-second cooldown. |
+| Q | Interrupt nearby attacks and push mimics away. Seven-second cooldown. |
 | E | Hold near a resident to scan. Tap near the green medical cache to heal or at the booth door to return at any time. |
 | F | Start the defense early or request two optional waves after clearance. |
 | H / Esc | Read the street guide or pause. Both release the mouse. |
+
+**Build an arc.** Start each night at 50%. Each correct stamp adds 50 percentage points, and each UV hit adds 10, or 20 for a core hit. Watch the charge on the rear camera or the scanner lights. Lightning jumps between up to five targets within 6.5 meters of one another. The first target takes four damage, the second takes three and the rest take two. Facing an empty street preserves the charge.
+
+**Read the attack.** Pink runners mark their path before lunging. Step sideways. Brutes slam the area around them. Violet sirens mark the spot where you were standing. Move out of the circle or time your dash to the warning bar. The Warden arrives in the third wave on night three. At half health it speeds up and calls two runners. Save a flash for the reinforcements.
 
 The medical cache works once per night. A correct stamp restores 8 health, and five consecutive takedowns without getting hit restore 15. Each required mission pays $8 and restores 25 health when you return or start extra waves. Optional waves count toward the shift tally without paying another bonus. At zero health you can retry the night.
 

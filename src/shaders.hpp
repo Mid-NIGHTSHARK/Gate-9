@@ -21,6 +21,8 @@ in vec4 paint;
 out vec4 finalColor;
 uniform sampler2D texture0;
 uniform vec3 eye;
+uniform vec4 threats[12]; // x, z, core height, variant
+uniform vec4 streetFx;
 uniform vec3 subject;
 uniform vec4 state; // time, power, booth, active scan
 float sat(float v){return clamp(v,0.,1.);}
@@ -66,8 +68,10 @@ void main(){
    float row=mod(p.z+5.,10.)-5.;
    vec3 streetLamp=vec3(7.75*sign(p.x)-p.x,4.5-p.y,-row);
    vec3 shine=p.x<0.?neon:vec3(1.,.41,.13);
-   light=vec3(.18,.26,.39)*(.94+.36*n.y)+shine*lamp(streetLamp,n,.17)*3.7;
-   light+=vec3(.68,.9,1.)*lamp(eye-p,n,.124)*1.3;
+   light=vec3(.12,.18,.28)*(.94+.42*n.y)+shine*lamp(streetLamp,n,.17)*4.6;
+   light+=vec3(.22,.43,.58)*pow(1.-sat(dot(n,v)),3.)*(.4+.6*sat(n.y+.4));
+   light+=vec3(.06,.68,1.)*(3.*streetFx.y+streetFx.z)/(1.+.22*d*d);
+   light+=vec3(.68,.9,1.)*lamp(eye-p,n,.16)*1.05;
    light+=vec3(.28,.51,.58)*max(0.,-n.z)*.42;
    light+=gold*lamp(vec3(.0,2.8,3.62)-p,n,.46)*1.65;
    if(d<1.1)light+=vec3(.44,.59,.68)*(.56+.4*n.y);
@@ -98,18 +102,25 @@ void main(){
    float rough=.35+grit*.62+warp*.38+.23*grain;
    col*=.58;
    if(booth<-.5){
-     for(int j=-1;j<=1;j++){
-       float z=10.*floor(p.z*.1+.5)+10.*float(j);
-       for(int dir=-1;dir<=1;dir+=2){
-         vec2 source=vec2(7.75*float(dir),z);
-         vec2 reflected=mix(eye.xz,source,eye.y/(eye.y+4.5));
-         vec2 delta=vec2(dx,p.z)-reflected;
-         vec2 axis=normalize(source-eye.xz+vec2(.001));
-         float across=dot(delta,vec2(-axis.y,axis.x));
-         col+=rough*(dir<0?vec3(.06,.63,.92):vec3(1.,.32,.08))*.7/
-              (1.+sq(across*3.3)+sq(dot(delta,axis)*.69));
-       }
+     // Rippled, elongated reflections of the lamps and the overhead signs.
+     float puddle=smoothstep(.31,.68,texture(texture0,p.xz*.087).r+.15*warp);
+     float ripple=texture(texture0,p.xz*vec2(.27,2.7)+vec2(t*.017,0.)).r-.5;
+     vec2 surface=p.xz+vec2(warp*.34+ripple*.38,ripple*1.7);
+     vec3 reflected=vec3(.016,.048,.086)*sat(d*.24);
+     for(int side=-1;side<=1;side+=2){
+       float s=float(side);
+       vec2 lampPos=vec2(s*7.75,10.*floor((eye.z+(p.z-eye.z)*3.8)*.1+.5));
+       lampPos.y=clamp(lampPos.y,-40.,0.);
+       vec2 offset=surface-mix(eye.xz,lampPos,eye.y/(eye.y+4.5));
+       vec2 axis=normalize(lampPos-eye.xz+vec2(.001));
+       float across=dot(offset,vec2(-axis.y,axis.x));
+       vec3 tint=side<0?vec3(.04,.62,1.):vec3(1.,.29,.055);
+       reflected+=tint*(1.25/(1.+sq(across*5.)+sq(dot(offset,axis)*.6))
+                   +.42/(1.+sq(across*1.4)+sq(dot(offset,axis)*.24)));
      }
+     vec2 signPos=surface-mix(eye.xz,vec2(0.,-16.55),eye.y/(eye.y+5.2));
+     reflected+=gold*.66/(1.+sq(signPos.x*1.1)+sq(signPos.y*2.4));
+     col=col*.67+reflected*(.6+puddle)*sat(.73+2.*ripple+warp);
    }else for(int i=0;i<5;i++){
      float z=-8.*float(i);
      float scale=eye.y/(5.49+eye.y);
@@ -121,6 +132,20 @@ void main(){
      col+=gold*rough*.76/(1.+sq((dx-c.x)*5.4)+sq((p.z-c.y)*1.1));
    }
    col+=blue*.07*rough;
+ }
+ if(booth<-.5 && p.y<.13 && n.y>.85){
+   for(int j=0;j<12;j++){
+     if(float(j)>=streetFx.x)break;
+     vec4 enemy=threats[j];
+     vec2 a=p.xz-enemy.xy;
+     vec3 tint=enemy.w<.5?vec3(1.,.05,.012):enemy.w<1.5?vec3(1.,.01,.25):
+               enemy.w<2.5?vec3(1.,.34,.035):vec3(.57,.12,1.);
+     vec2 axis=normalize(enemy.xy-eye.xz+vec2(.001));
+     vec2 dr=p.xz-mix(eye.xz,enemy.xy,eye.y/(eye.y+enemy.z));
+     float width=dot(dr,vec2(-axis.y,axis.x))+(stain-.5)*.71;
+     col+=tint*(.16/(1.+1.32*dot(a,a))+(.22+.84*grit)/(1.+sq(width*6.)+sq(dot(dr,axis)*.92)));
+     col*=1.-.92*exp(-dot(a,a)*(enemy.w==2.?1.85:4.));
+   }
  }
  if(state.w>2. && abs(p.x-subject.x)<.53 && abs(p.z-subject.z)<.35 && p.y>.78){
    float heat=sat((state.w-2.33)*13.+(p.y-1.)*.27+.21*dot(n,v)+.17*(grit-.5));
@@ -144,10 +169,37 @@ void main(){
  if(booth<-.5){
    fog=1.-exp(-.018*max(0.,d-2.)-.00056*sq(max(0.,d-6.)));
    mist=mix(vec3(.031,.07,.123),vec3(.135,.28,.36),sat(1.-p.y*.084));
-   mist*=.94+.06*sin(.31*p.z+.39*t+.44*p.x);
+   float haze=sin(.43*p.z+.41*t+.44*p.x)+.55*sin(.91*p.z-.23*t-.62*p.x);
+   mist*=.92+.10*haze;
+   mist+=streetFx.w==1.?vec3(.16,.026,0.):streetFx.w==2.?vec3(.015,.08,.03):vec3(.053,0.,.087);
+   fog+=.25*(1.-fog)*sat((d-3.)*.084)*exp(-sq((p.y-.43)*1.48))*(.8+.3*haze);
+   // Approximate shafts of rain-lit air with the closest point along the view ray.
+   if(d>1.){
+     float side=sign(p.x);
+     vec3 lampPos=vec3(side*7.75,3.,floor(p.z*.1+.5)*10.);
+     vec3 q=eye-v*clamp(dot(eye-lampPos,v),0.,d)-lampPos;
+     float cone=sat(.69-q.y*.24);
+     col+=(side<0.?vec3(.034,.54,.94):vec3(1.,.32,.043))*
+          (.38*cone*exp(-dot(q.xz,q.xz)/(cone*cone*2.+.05)))*sat(1.55+q.y*.53);
+   }
    if(lit || tag==249.)fog*=.52;
  }
  col=mix(col,mist,fog);
+ if(booth>.1 && p.z<-.05){
+   // Intersect the sightline with the window so condensation stays on the
+   // reinforced glass as the player leans and zooms.
+   vec2 glass=mix(eye.xy,p.xy,eye.z/(eye.z-p.z));
+   float seal=min(min(abs(abs(glass.x)-.586),1.23-abs(glass.x)),
+                  min(glass.y-1.045,1.938-glass.y));
+   if(seal>0.){
+     vec2 grime=texture(texture0,glass*vec2(1.8,.26)).rg;
+     float frost=(.16+.26*grime.r)*exp(-seal*12.);
+     float streak=.028*grime.y+.13*max(0.,grime.r-.64);
+     vec3 reflection=mix(vec3(.37,.65,.69),vec3(.96,.52,.21),smoothstep(.65,1.2,glass.x));
+     col=mix(col,reflection,(frost+streak)*(.24+.76*power));
+     col+=reflection*power*.12*exp(-sq((glass.y-.10*glass.x-1.85)*57.))*smoothstep(.28,.85,abs(glass.x));
+   }
+ }
  if(tag==250.){ // radial glow on a camera-facing plane
     float r=length(uv*2.-1.);
     finalColor=vec4(base, max(0.,exp(-5.*r)-.007)*(1.-fog)*.9);
@@ -174,7 +226,8 @@ void main(){
   b+=max(texture(texture0,q+o*4.).rgb-.64,0.)*.044;
   b+=max(texture(texture0,q+o*12.).rgb-.62,0.)*.022;
  }
- c+=b;
+ c+=b*1.24;
+ c=c*(1.12-.12*c);
  vec2 z=q-.5;
  c*=1.03-.91*dot(z,z);
  c=pow(max(c,vec3(0.)),vec3(.94,.95,.98));

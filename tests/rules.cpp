@@ -17,7 +17,63 @@ void advance(Game& g,float seconds){for(int i=0;i<int(seconds*100);i++)g.tick(.0
 bool valid(const Visitor& v){
     return v.claim==v.route && v.spoken==v.code && v.fault!=Fault::Cargo && v.fault!=Fault::Ink && v.temp>=360 && v.temp<=380 && v.bpm>0;
 }
+void combat(){
+    Game g;g.begin({42,3});
+    auto& f=g.field;
+    until(g,Phase::Inspect);
+    assert(f.charge==50);
+    g.use(g.person().clean()?Admit:Refuse);
+    assert(f.charge==100);
+    until(g,Phase::Walk);
+    assert(g.deploy());
+    Input arc;arc.chain=true;
+    g.patrol(.01f,arc);
+    assert(f.charge==100 && !f.arc); // Empty street doesn't spend charge.
+    for(int j=0;j<6;j++)g.spawn({j*1.5f,-6},Kind::Walker);
+    g.patrol(.01f,arc);
+    assert(f.charge==0 && f.links.size()==5 && f.kills==2 && f.enemies.size()==4);
+    assert(f.enemies.front().hp==1 && f.enemies.back().hp==3);
+    f.enemies.clear();
+    g.spawn({0,-5},Kind::Walker);
+    g.patrol(.015f,pilot(f));
+    assert(f.enemies.front().hp==1 && f.critical && f.charge==20);
+    // Compare a dash at different display frame rates.
+    for(float dt:{.01f,.033f,.075f}){
+        Game trial;trial.begin({1});trial.deploy();
+        Input dodge;dodge.side=1;dodge.dash=true;
+        trial.patrol(dt,dodge);
+        for(int i=0;i<30 && trial.field.dash;i++)trial.patrol(dt,{});
+        assert(std::abs(trial.field.player.x-4.2f)<.001f);
+        trial.patrol(dt,dodge);assert(!trial.field.dash);
+    }
+    for(Kind type:{Kind::Runner,Kind::Siren,Kind::Brute}){
+        Game trial;trial.begin({1});trial.deploy();
+        trial.spawn({0,type==Kind::Siren?-10.f:-1.f},type);
+        trial.field.enemies.front().attack=0;
+        trial.patrol(.01f,{});
+        assert(trial.field.enemies.front().windup>0 && trial.field.health==100);
+        Game stationary=trial;
+        Input dodge;dodge.side=1;dodge.dash=true;
+        trial.patrol(.01f,dodge);
+        for(int j=0;j<160;j++){
+            stationary.patrol(.01f,{});
+            trial.patrol(.01f,{});
+        }
+        assert(stationary.field.health<100 && trial.field.health==100);
+    }
+    f.enemies.clear();f.wave=2;f.delay=0;
+    g.nextWave();
+    assert(f.enemies.back().warden && f.enemies.size()==8);
+    g.strike(7,10,2);
+    g.patrol(.01f,{});
+    assert(f.enemies[7].enraged && f.enemies.size()==10);
+    Input enter;enter.pressed=true;g.patrol(.01f,enter);
+    assert(!g.deployed && g.deploy());
+    for(int i=0;i<100;i++)g.patrol(.01f,{});
+    assert(f.enemies.size()==10 && f.enemies[7].hp==10 && f.charge==20);
+}
 int main(){
+    combat();
     for(unsigned seed=0;seed<100;seed++){
         Game g;g.begin({seed});
         for(int n=1;n<=3;n++){
@@ -118,5 +174,5 @@ int main(){
     late.tick(1);assert(late.screen==Screen::Duty && respond(late));
     assert(late.call()==Call::Trace && respond(late));
     late.tick(.1f);assert(late.screen==Screen::Shop);
-    std::cout<<"100 full campaigns, 600 field missions, timeout, insolvency, breach and equipment checks passed.\n";
+    std::cout<<"100 full campaigns, 600 field missions, dodge, chain, boss, timeout, insolvency, breach and equipment checks passed.\n";
 }

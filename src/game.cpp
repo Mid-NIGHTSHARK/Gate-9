@@ -73,9 +73,10 @@ void Game::decide(bool yes,bool timeout){
     else {mistakes++;save.errors++;}
     save.cash+=delta;
     admitted[index]=yes;
-    if(correct && field.health<100){
+    if(correct){
+        field.charge=std::min(100,field.charge+50);
         field.health=std::min(100,field.health+8);
-        message("Accurate check    /    Patrol health "+std::to_string(field.health));
+        message("Patrol   /   HP "+std::to_string(field.health)+"    ARC "+std::to_string(field.charge)+"%");
     }
     allowed=yes; speech=0;
     verdict=(timeout?"Timed out / ":yes?"Admitted / ":"Denied / ")+v.reason()+"   "+(delta>0?"+$":"-$")+std::to_string(std::abs(delta));

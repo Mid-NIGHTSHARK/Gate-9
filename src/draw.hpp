@@ -82,7 +82,7 @@ struct Scene {
     RenderTexture plate{},frame{},feed{},signs{};
     std::vector<Halo> halos;
     Camera cam{};
-    int eyeLoc,subLoc,stateLoc,clockLoc;
+    int eyeLoc,subLoc,stateLoc,clockLoc,threatLoc,fxLoc;
     float t=0;
     bool title=false;
     V visitor{};

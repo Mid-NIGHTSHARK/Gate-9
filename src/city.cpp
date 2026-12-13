@@ -12,6 +12,143 @@ void cable(V a,V b,float sag){
         beam(prev,next,.032f,.032f,dark);prev=next;
     }
 }
+unsigned aura(const Enemy& e){
+    if(e.flash)return 0x8effff;
+    if(e.warden)return e.enraged?0xff143b:0xffc83d;
+    switch(e.kind){
+        case Kind::Siren:return 0xbc61ff;
+        case Kind::Brute:return 0xff8a21;
+        case Kind::Runner:return 0xff226b;
+        default:return 0xff3014;
+    }
+}
+void ring(V p,float radius,float width,C c,int count=48){
+    V last=p+X*radius;
+    for(int i=1;i<=count;i++){
+        float a=2*PI*i/count;
+        V next=p+v(cosf(a),0,sinf(a))*radius;
+        beam(last,next,width,width,c);last=next;
+    }
+}
+void warningZone(const Enemy& e){
+    if(!e.windup)return;
+    float progress=1-e.windup/e.warning();
+    C c=glow(aura(e));
+    V end=atHeight(e.aim,.115f);
+    if(e.kind==Kind::Runner){
+        V start=atHeight(e.pos,.115f);
+        V across=Vector3Normalize(Vector3CrossProduct(Y,end-start))*e.radius();
+        for(float s:{-1.f,1.f}){
+            beam(start+across*s,end+across*s,.036f,.036f,c);
+            for(int i=0;i<5;i++){
+                V a=start+(end-start)*(.2f*i+.19f*progress);
+                beam(a+across*(.38f*s),a+(end-start)*.05f,.061f,.061f,c);
+            }
+        }
+    }else{
+        ring(end,e.radius(),.065f,c);
+        ring(end,e.radius()*(1-progress),.039f,c);
+        for(int j=0;j<16;j++){
+            V d=v(cosf(j*PI/8),0,sinf(j*PI/8));
+            beam(end+d*(e.radius()-.28f),end+d*e.radius(),.05f,.05f,c);
+        }
+        if(e.kind==Kind::Siren){
+            V source=atHeight(e.pos,e.core());
+            for(int j=0;j<19;j+=2)
+                beam(source+(end-source)*(j*.05f),source+(end-source)*((j+1)*.05f),.023f,.023f,c);
+        }
+    }
+}
+// Each infected body grows from the same exposed core, including the
+// floating siren. Strike animation and hit tests use the same core height.
+void mimic(const Enemy& e){
+    bool heavy=e.kind==Kind::Brute,fast=e.kind==Kind::Runner;
+    C shell=rgb(0x252333),joint=rgb(0x10131f),ivory=rgb(0xb6b5ab),hot=glow(aura(e));
+    float charge=e.windup?1-e.windup/e.warning():0;
+    float stride=e.stagger || e.windup?0:sinf(e.age*(fast?14.f:heavy?5.f:8.f)+e.pos.x*.58f);
+    float s=e.scale();
+    rlPushMatrix();rlTranslatef(e.pos.x,0,e.pos.z);rlRotatef(e.angle*RAD2DEG,0,1,0);
+    rlScalef(s,s,s);
+    V chest=Y*(e.core()/s);
+    if(e.kind==Kind::Siren){
+        rlTranslatef(0,e.core(),0);
+        for(int j=0;j<7;j++){
+            float a=j*2*PI/7+e.age*1.5f;
+            V dir=v(cosf(a),sinf(a),0),side=v(-sinf(a),cosf(a),0);
+            V root=dir*(.28f+.1f*charge);
+            tube(root,dir*.68f+side*.33f-Z*.17f,.146f,shell,.018f,5);
+            tube(root+Z*.073f,dir*.48f+side*.28f+Z*.07f,.073f,ivory,0,4);
+            tube(root+Z*.135f,dir*.61f+side*.18f,.044f,hot,0,4);
+        }
+        for(int i=-2;i<=2;i++){
+            V a=v(i*.11f,-.24f,0);
+            for(int j=1;j<7;j++){
+                V b=a+v(.06f*sinf(j+e.age*4+i),-.16f,.05f*cosf(j+e.age*4));
+                tube(a,b,.037f,j==6?hot:shell,.024f,5);a=b;
+            }
+        }
+        oval({},v(.27f,.27f,.24f),hot);
+        oval(Z*.205f,v(.138f,.146f,.082f),joint);
+        oval(Z*.29f,v(.035f,.087f,.023f),glow(0xfff2ff));
+        rlPopMatrix();return;
+    }
+    float bulk=heavy?1.37f:1.f;
+    V hip=chest-v(0,fast?.48f:.51f,fast?.38f:.1f);
+    float lift=heavy?charge:e.lunge?.55f:0;
+    V skull=chest+v(.05f*stride,fast?.196f:.372f-.088f*charge,e.stagger?-.12f:.127f);
+    tube(hip,chest,.137f*bulk,joint,.28f*bulk,7);
+    tube(chest,skull,.154f,shell,.102f,7);
+    oval(skull,v(.172f,.216f,.169f),joint,5,7);
+    tube(skull+v(0,.092f,.079f),skull+v(0,-.223f,.207f),.159f,ivory,.042f,5);
+    for(float side:{-1.f,1.f}){
+        float phase=stride*side;
+        V thigh=hip+X*(side*.116f*bulk);
+        V foot=v(side*(fast?.36f:.225f)*bulk,.054f+.173f*std::max(0.f,phase),-.15f+phase*.43f);
+        V knee=(thigh+foot)*.5f+v(.11f*side,.04f,.22f);
+        tube(thigh,knee,.128f*bulk,shell,.087f*bulk,6);
+        tube(knee,foot,.114f*bulk,joint,.056f,6);
+        tube(foot,foot+Z*.232f,.091f*bulk,shell,.014f,5);
+        tube(knee+Z*.11f,foot+Z*.055f,.024f,hot,.003f,4);
+        V shoulder=chest+v(.314f*bulk*side,.128f+.19f*lift,0);
+        V elbow=shoulder+v(side*.186f*bulk,-.39f+.49f*lift,-.15f-phase*.19f);
+        V hand=elbow+v(side*.051f,-.429f+.61f*lift,.27f-phase*.29f+.3f*charge);
+        tube(chest,shoulder,.18f*bulk,shell,.138f*bulk,6);
+        tube(shoulder,elbow,.13f*bulk,shell,.073f*bulk,6);
+        tube(elbow,hand,.151f*bulk,shell,.062f*bulk,6);
+        tube(elbow+Z*(.146f*bulk),hand+Z*.061f,.03f,hot,.008f,5);
+        for(int j=-1;j<=1;j++){
+            V claw=hand+X*(j*.055f);
+            tube(claw,claw+v(-side*.096f,-.2f+j*.027f,.25f),.039f,ivory,0,4);
+        }
+        // Rib cage and jagged backward swept spines.
+        for(int j=0;j<4;j++){
+            V a=chest+v(side*.043f,.051f-.114f*j,.247f*bulk);
+            V b=chest+v(side*(.32f-.038f*j)*bulk,.19f-.14f*j,.089f);
+            tube(a,b,.046f,j%2?shell:ivory,.075f,4);
+            tube(a-Y*.045f,b-Y*.055f,.017f,hot,.023f,4);
+            V root=shoulder+v(.036f*j*side,-.076f*j,-.04f);
+            V tip=root+v(side*(.16f+.073f*j),(.48f-.104f*j)*bulk,-.27f);
+            tube(root,tip,heavy?.189f:.089f,shell,0,5);
+            tube(root+Z*(heavy?.16f:.061f),tip,.023f,hot,0,4);
+        }
+        tube(skull+v(.028f*side,-.034f,.239f),skull+v(.172f*side,.046f,.166f),.039f,hot,.022f,4);
+        tube(skull+v(side*.13f,.06f,0),skull+v(side*.251f,.32f,-.17f),.077f,shell,0,5);
+        if(heavy)oval(shoulder,v(.25f,.23f,.24f),shell,4,6);
+    }
+    if(e.warden){
+        for(int k=-5;k<=5;k++){
+            V radial=v(sinf(k*.38f),cosf(k*.38f),0);
+            V root=skull+radial*.37f-Z*.27f;
+            V tip=root+radial*(.19f+(k%2?.1f:.28f)+.04f*sinf(e.age*7+k));
+            tube(root,tip,.092f,shell,0,5);
+            tube(root+Z*.084f,tip+radial*.074f,.043f,hot,0,4);
+        }
+    }
+    V core=chest+Z*(.269f*bulk);
+    oval(core,v(.157f,.182f,.107f),hot,5,8);
+    oval(core+Z*.091f,v(.059f,.113f,.039f),glow(0xffebbf),4,6);
+    rlPopMatrix();
+}
 void barricade(V center,float w){
     box(center,w,1.1f,.42f,steel);
     box(center-Y*.35f,w,.4f,.68f,dark);
@@ -181,7 +318,14 @@ void Scene::city(const Game& g){
     for(int i=0;i<440;i++){
         float y=6.f-fmodf(t*(5+(i%7)*.3f)+i*3.14f,6);
         V a={float(int(rng()%2200)-1100)*.01f,y,4-float(rng()%4300)*.01f};
-        beam(a,a+v(.032f,.19f,0),.008f,.008f,rgb(0x8d9fa9));
+        if(Vector3Distance(a,cam.position)>1.65f)
+            beam(a,a+v(.032f,.19f,0),.008f,.008f,rgb(0x8d9fa9));
+    }
+    for(int j=0;j<55;j++){
+        float phase=fmodf(t*2.9f+j*.731f,1);
+        V impact={float(int(rng()%1300)-650)*.01f,.014f,3-float(rng()%3900)*.01f};
+        if(Vector3Distance(impact,cam.position)<13)
+            ring(impact,.02f+.169f*phase,.006f,shade(zinc,1-.44f*phase),9);
     }
     if(f.job==Call::Trace)for(int i=0;i<3;i++)if(!(f.scanned&(1<<i))){
         V p=atHeight(f.sites[i]);
@@ -189,30 +333,24 @@ void Scene::city(const Game& g){
         tube(p+Y*.008f,p+Y*.015f,.75f,rgb(0x367d88));
         if(i==f.scanning)tube(p+Y*(.14f+1.7f*f.progress),p+Y*(.17f+1.7f*f.progress),.54f,glow(0x5effee));
     }
-    for(auto& e:f.enemies){
-        V p=atHeight(e.pos);
-        float s=e.scale(),speed=e.kind==Kind::Runner?14.f:8.f;
-        unsigned aura=e.flash>0?0x9cffff:e.kind==Kind::Brute?0xff7027:e.kind==Kind::Runner?0xfb2c77:0xff3222;
-        tube(p+Y*.008f,p+Y*.014f,.49f*s,dark);
-        rlPushMatrix();rlTranslatef(p.x,0,p.z);rlRotatef(e.angle*RAD2DEG,0,1,0);
-        rlScalef(s,s,s);
-        float swing=std::sin(e.age*speed+e.pos.x*.58f);
-        if(e.stagger>0)rlRotatef(-10,1,0,0);
-        else if(e.attack>.72f)rlRotatef(11,1,0,0);
-        human({0,0,0},2,e.stagger?0:swing,0,true);
-        oval({0,1.318f,.265f},{.113f,.128f,.067f},glow(aura));
-        for(int side:{-1,1}){
-            for(int k=0;k<3;k++)beam({0,1.32f-.085f*k,.271f},{side*.186f,1.43f-k*.093f,.198f},.012f,.018f,glow(aura));
-            if(e.kind==Kind::Brute){
-                oval({side*.31f,1.44f,0},{.199f,.21f,.205f},steel);
-                for(int j=0;j<3;j++)tube({side*.29f,1.56f,j*.08f-.08f},{side*(.48f+.06f*j),1.91f-.07f*j,0},.061f,glow(aura),0,6);
-            }
-        }
-        rlPopMatrix();
-        light(p+v(.41f*s*sinf(e.angle),1.32f*s,.41f*s*cosf(e.angle)),1.34f*s,aura);
+    for(const auto& e:f.enemies){
+        warningZone(e);
+        mimic(e);
+        float reach=(e.kind==Kind::Brute?.56f:.43f)*e.scale();
+        V core=atHeight(e.pos,e.core())+v(sinf(e.angle),0,cosf(e.angle))*reach;
+        light(core,(e.windup?2.48f:1.46f)*e.scale(),aura(e));
+        if(e.windup)light(atHeight(e.aim,.26f),3,aura(e));
     }
     for(auto& b:f.bursts){
         float u=b.age/.46f;
+        if(b.killed){
+            light(atHeight(b.pos,b.height),3*(1-u),0x199bef);
+            for(int i=0;i<14;i++){
+                V dir=v(cosf(i*2.4f),sinf(i*7.71f)+.55f,sinf(i*2.4f));
+                V p=atHeight(b.pos,b.height)+dir*(1.16f*u)-Y*(u*u*1.36f);
+                tube(p,p+dir*(.35f*(1-u)),.095f*(1-u),i%3?dark:glow(0x88fbff),0,4);
+            }
+        }
         for(int i=0;i<(b.killed?36:12);i++){
             V offset=v(cosf(i*2.4f),sinf(i*13.2f)+.46f,sinf(i*2.4f));
             V p=atHeight(b.pos,b.height)+offset*(u*(b.killed?1.8f:.68f))-Y*(u*u);
@@ -231,36 +369,83 @@ void Scene::emitter(const Field& f){
     V up=Vector3CrossProduct(right,dir);
     float kick=f.shot/.155f;
     float swing=f.vent>0?sinf(PI*f.vent/1.15f):0;
-    V base=cam.position+dir*(.432f-.035f*kick)+right*(.223f+.012f*f.motion*sinf(f.walk*.5f))
-            -up*(.174f+.006f*f.motion*cosf(f.walk)-.028f*kick+.095f*swing);
-    V axis=Vector3Normalize(dir-right*.166f+up*(.094f+.085f*kick+.45f*swing));
+    V base=cam.position+dir*(.49f-.035f*kick)+right*(.248f+.012f*f.motion*sinf(f.walk*.5f))
+            -up*(.201f+.006f*f.motion*cosf(f.walk)-.028f*kick+.095f*swing+.073f*sinf(PI*f.dash/.28f));
+    V axis=Vector3Normalize(dir-right*.227f+up*(.094f+.085f*kick+.45f*swing));
     right=Vector3Normalize(Vector3CrossProduct(axis,up));up=Vector3CrossProduct(right,axis);
     auto piece=[&](float x,float y,float z,float w,float h,float d,C c){
         block(base+right*x+up*y+axis*z,right*(w*.5f),up*(h*.5f),axis*(d*.5f),c);
     };
-    C energy=glow(f.vent?0xff6928:0x54f6fc);
-    piece(0,0,0,.158f,.136f,.251f,dark);
-    piece(0,0,-.119f,.173f,.139f,.055f,steel);
-    piece(0,.028f,-.149f,.128f,.043f,.01f,dark);
-    for(int j=0;j<8;j++)if(j*2<f.cells)piece(-.05f+.0143f*j,.028f,-.155f,.01f,.021f,.006f,energy);
-    for(float side:{-1.f,1.f}){
-        piece(.065f*side,.029f,.016f,.04f,.091f,.19f,stripe);
-        piece(.065f*side,.06f,.008f,.021f,.039f,.173f,steel);
-        for(int j=0;j<4;j++)piece(.066f*side,.081f,.011f+j*.024f,.014f,.003f,.012f,energy);
-        piece(.054f*side,.014f,.226f,.021f,.066f,.245f,steel);
-        piece(.054f*side,.054f,.226f,.012f,.012f,.208f,energy);
+    auto local=[&](float x,float y,float z){return base+right*x+up*y+axis*z;};
+    auto sleeve=[&](float a,float b,float r,float end,C c){
+        tube(local(0,0,a),local(0,0,b),r,c,end,12);
+    };
+    C energy=glow(f.vent?0xff6422:f.charge==100?0x57ffff:0x55ccff);
+    C carbon=rgb(0x171a21),graphite=rgb(0x303847),ceramic=rgb(0x8d9a9d);
+    // Rotating induction rings around a UV crystal.
+    sleeve(-.118f,.078f,.083f,.069f,graphite);
+    sleeve(-.128f,-.109f,.079f,.087f,carbon);
+    sleeve(-.132f,-.129f,.055f,.055f,steel);
+    sleeve(-.136f,-.132f,.05f,.05f,carbon);
+    sleeve(.073f,.31f,.03f,.018f,energy);
+    sleeve(.067f,.09f,.074f,.064f,carbon);
+    sleeve(.09f,.096f,.064f,.064f,energy);
+    sleeve(.096f,.123f,.064f,.047f,steel);
+    for(int i=0;i<3;i++){
+        float z=.161f+.064f*i+.016f*kick;
+        float radius=.062f+.006f*sinf(f.clock*4+i);
+        for(int j=0;j<12;j++){
+            float a=j*PI/6+f.clock*(i==1?-1:1)+f.arc*7;
+            V radial=right*cosf(a)+up*sinf(a),tangent=up*cosf(a)-right*sinf(a);
+            V center=base+axis*z+radial*radius;
+            block(center,radial*.009f,tangent*(.27f*radius),axis*.013f,carbon);
+            block(center+radial*.009f,radial*.003f,tangent*(.26f*radius),axis*.009f,j%3?steel:energy);
+        }
     }
-    tube(base+axis*.093f,base+axis*.36f,.049f,energy);
-    for(int i=0;i<6;i++){
-        V p=base+axis*(.123f+.041f*i);tube(p,p+axis*.017f,.062f,dark);
+    piece(0,-.064f,.036f,.121f,.052f,.32f,carbon);
+    piece(0,-.103f,-.054f,.093f,.062f,.147f,graphite);
+    for(float s:{-1.f,1.f}){
+        piece(.073f*s,0,-.011f,.027f,.083f,.183f,carbon);
+        piece(.082f*s,.003f,-.03f,.016f,.064f,.112f,ceramic);
+        piece(.082f*s,.003f,.034f,.017f,.064f,.01f,stripe);
+        for(int j=0;j<5;j++)piece(.09f*s,.002f,-.06f+.013f*j,.004f,.03f,.006f,carbon);
+        piece(.052f*s,.057f,-.014f,.022f,.025f,.148f,graphite);
+        piece(.052f*s,.071f,-.012f,.006f,.003f,.116f,energy);
     }
-    piece(0,-.093f,-.079f,.104f,.082f,.136f,rgb(0x272a2d));
-    piece(0,.064f,-.033f,.074f,.016f,.131f,steel);
-    piece(0,.074f,-.033f,.019f,.007f,.10f,energy);
-    V tip=base+axis*.366f;
+    piece(0,.076f,-.024f,.07f,.012f,.154f,carbon);
+    for(int j=0;j<8;j++)piece(0,.084f,-.076f+.015f*j,.037f,.004f,.008f,j*2<f.cells?energy:steel);
+    for(int i=0;i<24;i++){
+        float a=i*PI/12;
+        V radial=right*sinf(a)+up*cosf(a),tangent=right*cosf(a)-up*sinf(a);
+        block(local(0,0,-.134f)+radial*.063f,radial*.004f,tangent*.005f,axis*.003f,
+              i*100<24*f.charge?energy:steel);
+    }
+    for(float s:{-1.f,1.f})piece(.012f*s,0,-.137f,.007f,.036f,.003f,energy);
+    piece(0,0,-.137f,.035f,.006f,.003f,energy);
+    V tip=base+axis*.32f;
+    light(tip,.27f,0x1ccdee);
     if(f.shot>.07f){
-        beam(tip,atHeight(f.impact,f.impactY),.021f,.021f,glow(0x7bfcff));
-        light(tip,.72f,0x42faff);
+        beam(tip,atHeight(f.impact,f.impactY),.016f,.016f,glow(0x7bfcff));
+        light(tip,.58f,0x42faff);
+    }
+    if(f.arc>0){
+        V start=tip;
+        for(auto link:f.links){
+            V end=atHeight(link.pos,link.height),prev=start;
+            for(int j=1;j<=19;j++){
+                float u=j/19.f,seed=37*j+floorf(f.arc*42);
+                V offset=(right*sinf(seed*5.721f)+up*sinf(seed*15.41f))*(.21f*sinf(u*PI));
+                V next=start+(end-start)*u+offset;
+                float width=.049f*sqrtf(f.arc/.36f);
+                beam(prev,next,width,width,glow(0xaaffff));
+                if(j%3==0){
+                    light(next,1.5f,0x148cff);
+                    beam(next,next+offset*2,width*.33f,width*.33f,glow(0x46afff));
+                }
+                prev=next;
+            }
+            light(end,2.76f,0x33cfff);start=end;
+        }
     }
 }
 }

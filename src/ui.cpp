@@ -52,8 +52,8 @@ void App::guide(){
     screenTitle("GATE 09     /     OPERATIONS",fieldGuide?"STREET PATROL":"FIELD MANUAL");
     const char* labels[]={"1    ID magnifier","2    Intercom","3    UV scanner","4    Thermal gun","A    /    D     Stamps","SPACE     Shutter"};
     const char* detail[]={"The enlarged security print must read NTA-09.","Match the spoken destination AND pass number to the ID.","Deny any traveler with a red parcel under UV.","Require 36.0 to 38.0 C and a pulse above zero.","Approve only if every check passes. Deny any fault.","If power fails, close it. Wait for clearance to reopen."};
-    const char* streetKeys[]={"E    /    Deploy","WASD    /    Shift","Left click    /    R","Q    /    Flash","Hold E    /    Scan","E    /    F"};
-    const char* streetInfo[]={"Leave the booth. Dispatch holds the inspection queue.","Move and sprint. Use the mouse to look around.","Hold to fire UV pulses. R recharges the cell early.","Repel nearby mimics. Recharges in seven seconds.","Match the first three passes. Contain the outbreak.","E at the green door always works. F starts waves."};
+    const char* streetKeys[]={"WASD    /    Shift","Space    /    Dash","Left click    /    R","Right click    /    C","Q    /    Flash","E    /    Interact"};
+    const char* streetInfo[]={"Move and sprint. Look around with the mouse.","Dash out of marked attacks. Use WASD to steer.","Hold to fire. Hit bright cores for double damage. R refills.","Chain lightning at full arc. Hits and good stamps charge it.","Push back nearby mimics and interrupt attacks.","Enter the booth, heal, or hold to scan a contact."};
     for(int i=0;i<6;i++){
         if(fieldGuide){labels[i]=streetKeys[i];detail[i]=streetInfo[i];}
         float y=273+63*i;
@@ -61,7 +61,7 @@ void App::guide(){
         bold(detail[i],598,y,26,paper);
         rect(280,y+45,1040,1,rgb(0x3a4847));
     }
-    mono(fieldGuide?"Green cross    /    E heals once each night. Five kills without a hit heal 15.":"Correct  +$16     Wrong denial or timeout  -$24     Bad entry  -$30 / -$35",281,667,21,muted);
+    mono(fieldGuide?"F starts waves. Five kills without taking damage restore 15 HP.":"Correct  +$16     Wrong denial or timeout  -$24     Bad entry  -$30 / -$35",281,667,21,muted);
     mono(fieldGuide?"You can return mid-call. Finish both calls to close the shift. Each pays $8.":"Finish each night with $0 or more. Survive all three to leave.",281,700,21,muted);
     if(button({280,763,324,62},"Back",true)||IsKeyPressed(KEY_ENTER))manual=false;
     if(button({981,763,339,62},fieldGuide?"Booth controls":"Street controls"))fieldGuide=!fieldGuide;
@@ -355,6 +355,9 @@ void App::radioCall(){
     DrawCircleV({67,139},4,accent);
     mono(locations[g.save.night-1],82,128,18,paper);
     mono("HP "+num(f.health),385,128,18,f.health<35?coral:sea,1);
+    rect(50,259,347,32,alpha(ink,.79f));
+    mono("ARC  "+num(f.charge)+"%",63,264,18,sea);
+    mono(f.charge==100?"Ready":"Correct stamp +50%",384,264,18,paper,1);
     string title=work?(trace?"Trace passes":"Street defense"):g.traced?"Calls complete":g.defended?"Waiting for file 03":"Awaiting first crossing";
     string progress=trace?num(f.contactsCleared())+"/3":work?num(f.wave)+"/"+num(f.rounds):num(g.defended+g.traced)+"/2";
     bold(title,59,300,26,accent);
@@ -389,19 +392,36 @@ void App::fieldHud(){
     };
     if(!f.atDoor())tag(door,3.48f,sea,"BOOTH");
     if(f.atDoor()){
-        rect(608,683,384,52,alpha(ink,.92f));
-        bold("[E]  Enter booth",800,695,27,sea,.5f);
+        rect(36,196,232,46,alpha(ink,.86f));
+        bold("[E]  Enter booth",61,206,23,sea);
     }
     if(target>=0 && f.enemies.empty() && f.scanning<0)tag(f.sites[target],2.28f,amber,"#"+g.line[target].code);
     if(f.medkit && f.health<=60 && !f.atKit())tag(supplies,1.4f,sea,"MED");
+    auto tint=[](const Enemy& e){
+        return e.kind==Kind::Runner?rgb(0xff699e):e.kind==Kind::Brute?amber:e.kind==Kind::Siren?rgb(0xd79aff):coral;
+    };
+    const Enemy* danger=nullptr;
     for(auto& e:f.enemies){
+        if(e.warden){
+            rect(542,21,516,39,alpha(ink,.85f));
+            mono(e.enraged?"WARDEN   /   ENRAGED":"WARDEN   /   WARD 12",800,26,21,paper,.5,2);
+            rect(542,54,516.f*e.hp/e.maxHp,6,e.enraged?coral:amber);
+        }
+        if(e.windup && (!danger || e.windup<danger->windup)){
+            Ground path=e.aim-e.pos;
+            float u=e.kind==Kind::Runner?std::clamp((f.player-e.pos).dot(path)/std::max(.0001f,path.dot(path)),0.f,1.f):1;
+            if((e.pos+path*u-f.player).length()<e.radius())danger=&e;
+        }
         Ground delta=e.pos-f.player;
-        if(f.ahead().dot(delta)<.15f)continue;
-        P q=project({e.pos.x,e.scale()*2.22f,e.pos.z});
+        if(e.warden || f.ahead().dot(delta)<.15f || (e.kind==Kind::Walker && e.hp==e.maxHp))continue;
+        P q=project({e.pos.x,e.core()+.97f*e.scale(),e.pos.z});
         if(q.x<0 || q.x>1600 || q.y<93 || q.y>800)continue;
-        C color=e.kind==Kind::Runner?rgb(0xff699e):e.kind==Kind::Brute?amber:coral;
-        rect(q.x-32,q.y,64,6,ink);rect(q.x-32,q.y,64.f*e.hp/e.maxHp,6,color);
-        if(e.kind!=Kind::Walker)mono(e.kind==Kind::Runner?"RUNNER":"BRUTE",q.x,q.y-23,17,color,.5,1);
+        C color=tint(e);
+        rect(q.x-32,q.y,64,5,ink);rect(q.x-32,q.y,64.f*e.hp/e.maxHp,5,color);
+        if(e.kind!=Kind::Walker){
+            rect(q.x-44,q.y-23,88,23,alpha(ink,.75f));
+            mono(e.kind==Kind::Runner?"RUNNER":e.kind==Kind::Siren?"SIREN":"BRUTE",q.x,q.y-22,17,color,.5,1);
+        }
     }
     // Heading-up street radar.
     P center={1456,143};
@@ -417,7 +437,7 @@ void App::fieldHud(){
     ping(door,sea,5);
     if(f.medkit)ping(supplies,rgb(0x5be858),4);
     if(trace)for(int i=0;i<3;i++)if(!(f.scanned&(1<<i)))ping(f.sites[i],amber,5);
-    for(auto& e:f.enemies)ping(e.pos,coral,5);
+    for(auto& e:f.enemies)ping(e.pos,tint(e),e.windup?8:5);
     DrawTriangle({1456,133},{1449,151},{1463,151},WHITE);
     rect(36,37,455,111,rgb(0x081317,220));rect(36,37,5,111,amber);
     mono("NIGHT "+two(g.save.night)+"    /    "+locations[g.save.night-1],62,52,21,amber,0,1);
@@ -453,20 +473,49 @@ void App::fieldHud(){
         rect(701,517,198,6,ink);rect(701,517,198*sat(progress),6,sea);
         mono(f.scanning>=0?"SCANNING":"RECHARGING",800,533,20,paper,.5,1);
     }
+    const C ice=rgb(0x79eaff);
+    if(f.critical)mono("CORE",800,386,18,amber,.5,2);
+    if(f.arc)mono("ARC  x"+num(f.links.size()),800,355,24,ice,.5,2);
+    if(danger){
+        C c=tint(*danger);
+        float progress=1-danger->windup/danger->warning();
+        string action=danger->kind==Kind::Siren?"SIREN":danger->kind==Kind::Runner?"LUNGE":"SLAM";
+        rect(652,596,296,49,alpha(ink,.89f));
+        mono(action+(f.cooldown?"   /   MOVE":"   /   SPACE  DODGE"),800,607,21,c,.5);
+        rect(652,641,296*progress,4,c);
+    }
+    if(f.dash){
+        C edge=alpha(ice,.34f*sinf(PI*f.dash/.28f));
+        DrawRectangleGradientH(0,0,250,900,edge,BLANK);
+        DrawRectangleGradientH(1350,0,250,900,BLANK,edge);
+    }
+    DrawRectangleGradientV(0,736,1600,164,BLANK,rgb(0x030b10,239));
     string hint;
     if(f.atKit())hint="[E]  Use medical cache";
-    else if(f.finished)hint=f.job==Call::Patrol && !g.defended?"[F]  Start defense early    /    E at the door to return":"Return to the green door     /     [F]  More waves";
+    else if(f.finished)hint=f.atDoor()?(g.defended?"[F]  Extra waves":"[F]  Start defense early"):"Return to the green door";
     else if(target>=0 && (f.sites[target]-f.player).length()<2.6f)hint="Hold [E]  Scan resident";
     else if(target>=0 && f.enemies.empty())hint="Approach the marked resident and hold [E]";
-    else hint="Hold LMB to fire    /    [R] Recharge    /    [Q] Flash";
-    rect(0,785,1600,115,rgb(0x061116,226));
-    mono("HEALTH  "+num(f.health),44,805,24,f.health<34?coral:paper);
-    rect(44,847,238,10,alpha(muted,.31f));rect(44,847,238*sat(f.health*.01f),10,f.health<34?coral:sea);
-    mono(f.pulse>0?"Q  "+num(int(ceilf(f.pulse)))+"s":"Q  READY",326,808,21,f.pulse>0?muted:sea);
-    mono(two(f.kills)+" DOWN",326,842,19,muted);
-    bold(hint,800,805,25,paper,.5);
-    mono("WASD  Move    SHIFT  Sprint    H  Guide    ESC  Pause",800,846,19,muted,.5);
-    mono("UV  /  "+two(f.cells)+" / 16",1556,802,26,sea,1);
-    for(int j=0;j<16;j++)rect(1316+15*j,847,11,12,j<f.cells?sea:alpha(muted,.26f));
+    else if(f.charge==100)hint="Right click or C   /   Chain lightning";
+    else hint="Hit glowing cores to charge your arc";
+    C hp=f.health<34?coral:sea;
+    mono("HP",44,794,22,hp);
+    bold(num(f.health),86,780,42,paper);
+    mono(two(f.kills)+" DOWN    x"+num(f.streak),378,795,20,muted,1);
+    for(int j=0;j<10;j++){
+        rect(44+34*j,831,30,8,alpha(muted,.31f));
+        rect(44+34*j,831,30*sat(f.health*.1f-j),8,hp);
+    }
+    auto ability=[&](float x,string name,float time){
+        mono(name+(time>0?" "+num(int(ceilf(time)))+"s":""),x,849,19,time>0?muted:sea);
+    };
+    ability(44,"SPACE Dash",f.cooldown);ability(248,"Q Flash",f.pulse);
+    bold(hint,800,793,24,f.charge==100 && !f.enemies.empty()?ice:paper,.5);
+    mono("LMB Fire    R Reload    Shift Sprint    H Guide",800,842,18,muted,.5);
+    rect(1202,777,370,98,alpha(ink,.62f));
+    mono("ARC   "+num(f.charge)+"%",1220,797,21,ice);
+    bold("UV   "+two(f.cells),1556,779,40,paper,1);
+    for(int j=0;j<16;j++)rect(1220+21*j,831,17,8,j<f.cells?ice:alpha(muted,.26f));
+    rect(1220,854,332,5,alpha(muted,.33f));
+    rect(1220,854,3.32f*f.charge,5,ice);
 }
 }
