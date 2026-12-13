@@ -2,11 +2,15 @@
 #undef NDEBUG  // The rules tests use assertions even in a Release build.
 #endif
 #include "game.hpp"
+#include "patrol.hpp"
 #include <cassert>
 #include <iostream>
 using namespace gate;
 void until(Game& g, Phase p){
-    for(int i=0;i<1000 && g.phase!=p && g.screen==Screen::Duty;i++)g.tick(.02f);
+    for(int i=0;i<1000 && g.phase!=p && g.screen==Screen::Duty;i++){
+        if(g.call()!=Call::Patrol)assert(respond(g));
+        g.tick(.02f);
+    }
     assert(g.phase==p);
 }
 void advance(Game& g,float seconds){for(int i=0;i<int(seconds*100);i++)g.tick(.01f);}
@@ -33,7 +37,7 @@ int main(){
                 assert(!g.use(Refuse));
             }
             advance(g,4);
-            assert(!g.mistakes && g.right==n+4);
+            assert(!g.mistakes && g.right==n+4 && g.defended && g.traced && g.fieldKills>10);
             if(n==3){assert(g.screen==Screen::Won);break;}
             assert(g.screen==Screen::Shop && g.buy(n) && !g.buy(n));
             auto s=g.save;s.night++;g.begin(s);
@@ -56,6 +60,20 @@ int main(){
     advance(deny,4);assert(deny.screen==Screen::Fired);
     Game g;g.begin({7});g.line.front().fault=Fault::Clear;
     until(g,Phase::Inspect);assert(g.use(Refuse) && g.save.cash==-4);
-    advance(g,300);assert(g.screen==Screen::Fired && g.mistakes==5);
-    std::cout<<"100 full campaigns, timeout, insolvency, breach and equipment checks passed.\n";
+    for(int i=1;i<5;i++){until(g,Phase::Inspect);advance(g,56);}
+    advance(g,4);assert(g.screen==Screen::Fired && g.mistakes==5);
+    Game outside;outside.begin({29});until(outside,Phase::Inspect);
+    float left=outside.left;assert(outside.deploy());
+    assert(!outside.use(Admit));outside.tick(4);assert(left==outside.left);
+    for(int i=0;i<550;i++)outside.patrol(.05f,{});
+    assert(outside.screen==Screen::Fallen);
+    outside.begin({29});assert(respond(outside));
+    assert(outside.defended && outside.fieldKills>0 && outside.save.cash==28);
+    assert(outside.deploy() && outside.field.finished);
+    Input more;more.again=true;outside.patrol(.1f,more);
+    assert(!outside.field.finished && outside.field.practice);
+    outside.extract();assert(outside.deployed);
+    for(int i=0;i<1800 && outside.deployed;i++)outside.patrol(.033f,pilot(outside.field));
+    assert(!outside.deployed && outside.save.cash==28);
+    std::cout<<"100 full campaigns, 600 field missions, timeout, insolvency, breach and equipment checks passed.\n";
 }

@@ -38,7 +38,7 @@ void main(){
  vec3 an=abs(n);
  vec2 st=an.y>.68?p.xz:an.x>.71?p.zy:p.xy;
  float tag=floor(paint.a*255.+.5);
- bool lit=tag==254., wet=tag==253., label=tag==252., soft=tag==251.;
+ bool lit=tag==254., wet=tag==253., label=tag==252. || tag==249., soft=tag==251.;
  vec4 texel=texture(texture0,label?uv:st*.41);
  if(label && texel.a<.1)discard;
  vec3 base=paint.rgb;
@@ -61,7 +61,17 @@ void main(){
  light+=blue*max(0.,-n.z)*.19;
  vec3 rim=vec3(.0,3.,-5.)-p;
  light+=blue*lamp(rim,n,.14)*.68;
- if(booth>.1){
+ if(booth<-.5){
+   vec3 neon=vec3(.09,.75,1.);
+   float row=mod(p.z+5.,10.)-5.;
+   vec3 streetLamp=vec3(7.75*sign(p.x)-p.x,4.5-p.y,-row);
+   vec3 shine=p.x<0.?neon:vec3(1.,.41,.13);
+   light=vec3(.18,.26,.39)*(.94+.36*n.y)+shine*lamp(streetLamp,n,.17)*3.7;
+   light+=vec3(.68,.9,1.)*lamp(eye-p,n,.124)*1.3;
+   light+=vec3(.28,.51,.58)*max(0.,-n.z)*.42;
+   light+=gold*lamp(vec3(.0,2.8,3.62)-p,n,.46)*1.65;
+   if(d<1.1)light+=vec3(.44,.59,.68)*(.56+.4*n.y);
+ }else if(booth>.1){
    float inside=smoothstep(-.45,.18,p.z);
    vec3 ceiling=vec3(-.41,2.24,.58)-p;
    vec3 task=vec3(.86,1.64,.45)-p;
@@ -87,7 +97,20 @@ void main(){
    float dx=p.x+.53*warp;
    float rough=.35+grit*.62+warp*.38+.23*grain;
    col*=.58;
-   for(int i=0;i<5;i++){
+   if(booth<-.5){
+     for(int j=-1;j<=1;j++){
+       float z=10.*floor(p.z*.1+.5)+10.*float(j);
+       for(int dir=-1;dir<=1;dir+=2){
+         vec2 source=vec2(7.75*float(dir),z);
+         vec2 reflected=mix(eye.xz,source,eye.y/(eye.y+4.5));
+         vec2 delta=vec2(dx,p.z)-reflected;
+         vec2 axis=normalize(source-eye.xz+vec2(.001));
+         float across=dot(delta,vec2(-axis.y,axis.x));
+         col+=rough*(dir<0?vec3(.06,.63,.92):vec3(1.,.32,.08))*.7/
+              (1.+sq(across*3.3)+sq(dot(delta,axis)*.69));
+       }
+     }
+   }else for(int i=0;i<5;i++){
      float z=-8.*float(i);
      float scale=eye.y/(5.49+eye.y);
      vec2 center=mix(eye.xz,vec2(0.,z),scale);
@@ -113,10 +136,17 @@ void main(){
    col*=1.-.86*exp(-dot(a,a))-.86*exp(-dot(b,b));
    col*=.39+.61*smoothstep(.02,.38,p.z);
  }
+ if(tag==249.)col=base*1.18;
  if(p.y<.15)col*=1.-.87*exp(-sq((p.x-subject.x)*2.8)-sq((p.z-subject.z)*1.8));
  float fog=1.-exp(-.044*max(0.,d-2.)-.0015*sq(max(0.,d-4.)));
  vec3 mist=mix(vec3(.10,.19,.21),vec3(.29,.48,.51),sat(1.25-p.y*.23));
  mist*=.86+.14*sin(.44*p.z+.23*t+1.8*p.x);
+ if(booth<-.5){
+   fog=1.-exp(-.018*max(0.,d-2.)-.00056*sq(max(0.,d-6.)));
+   mist=mix(vec3(.031,.07,.123),vec3(.135,.28,.36),sat(1.-p.y*.084));
+   mist*=.94+.06*sin(.31*p.z+.39*t+.44*p.x);
+   if(lit || tag==249.)fog*=.52;
+ }
  col=mix(col,mist,fog);
  if(tag==250.){ // radial glow on a camera-facing plane
     float r=length(uv*2.-1.);

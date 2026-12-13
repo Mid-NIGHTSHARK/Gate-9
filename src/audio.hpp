@@ -14,7 +14,8 @@ struct Audio {
         InitAudioDevice();enabled=IsAudioDeviceReady();
         if(!enabled)return;
         constexpr unsigned sr=24000;
-        float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,12.f};
+        constexpr float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,.19f,.41f,.9f,1.72f,.45f,12.f};
+        static_assert(sizeof(lengths)/sizeof(*lengths)==CueCount+1);
         std::mt19937 random(9);
         for(int k=0;k<=CueCount;k++){
             unsigned count=unsigned(sr*lengths[k]);
@@ -48,6 +49,11 @@ struct Audio {
                     case Bell:x=(.14f*tone(325)+.13f*tone(489)+.08f*tone(973))*fade(2.3f);break;
                     case Warning:x=.137f*sine(412*t+14*sinf(t*8))*(.5f+.5f*tone(2));break;
                     case Buzz:x=.094f*tone(431)*fade(12);break;
+                    case Zap:x=(.25f*sine(720*t-1750*t*t)+.43f*tone(97)+.21f*noise)*fade(24);break;
+                    case Shatter:x=(.43f*noise+.24f*tone(346)+.27f*sine(142*t-124*t*t))*fade(14);break;
+                    case PulseWave:x=(.46f*sine(178*t-104*t*t)+.65f*lo+.23f*tone(62))*fade(3.35f);break;
+                    case Dispatch:x=(.15f*tone(731)+.15f*tone(882))*(tone(2.2f)>0?1:.02f)*(.78f+.22f*tone(16));break;
+                    case Pain:x=(1.8f*lo+.37f*tone(58)+.14f*noise)*fade(9);break;
                     case CueCount:x=.067f*tone(49)+.023f*tone(98)+.018f*tone(99)+.41f*air+.104f*lo+.005f*noise+
                         (.026f*tone(73.5f)+.032f*tone(74))*(.5f+.5f*tone(.25f));break;
                 }
@@ -64,7 +70,7 @@ struct Audio {
             if(!IsSoundPlaying(sounds[CueCount]))PlaySound(sounds[CueCount]);
             SetSoundVolume(sounds[CueCount],g.danger()?.12f:.86f);
             for(Cue c:g.sounds){
-                if(c==Step)SetSoundVolume(sounds[c],g.phase==Phase::Walk?.21f+.17f*g.age:.54f);
+                if(c==Step)SetSoundVolume(sounds[c],g.deployed?.42f:g.phase==Phase::Walk?.21f+.17f*g.age:.54f);
                 if(c==Speech)SetSoundPitch(sounds[c],.92f+.025f*(g.person().style%8));
                 PlaySound(sounds[c]);
             }

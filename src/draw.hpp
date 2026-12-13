@@ -79,7 +79,7 @@ struct Halo{V p;float size;C color;};
 struct Scene {
     Shader world{},post{};
     Texture noiseTex{};
-    RenderTexture plate{},frame{},feed{};
+    RenderTexture plate{},frame{},feed{},signs{};
     std::vector<Halo> halos;
     Camera cam{};
     int eyeLoc,subLoc,stateLoc,clockLoc;
@@ -91,6 +91,9 @@ struct Scene {
     void draw(const Game& g,float clock,Camera camera,bool menu,bool cctv=false);
     void composite(R dest,float glitch);
     void tunnel();
+    void city(const Game& g);
+    void streetSign(V center,V axis,float width,int row);
+    void emitter(const Field& f);
     void booth(const Game& g);
     void outside();
     void human(V p,int style,float stride,float turn,bool monster=false);

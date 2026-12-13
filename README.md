@@ -1,6 +1,8 @@
 # Gate 9
 
-A first-person inspection game for one night guard, eighteen travelers and three increasingly short shifts. Work from your seat in a tunnel checkpoint. Check each traveler before the clock runs down, keep your wages above water, and seal the glass when something comes back.
+One night guard, eighteen travelers and three nights on the quarantine line. Screen travelers at the tunnel checkpoint, step outside to fight mimic waves and answer infection calls from the city.
+
+**Jump straight into combat** by pressing **E** after starting a shift. You can also inspect the first arrival and wait for the perimeter alarm.
 
 ## Quick build
 
@@ -20,10 +22,11 @@ Open **Gate 9.app** in the project folder. Select **New shift** or press Enter. 
 
 ## Controls
 
-Click the instruments or their labels. Every time-critical action also has a keyboard shortcut.
+Click the instruments or their labels at the desk. Press **H** to switch between the booth and street control guides.
 
 | Control | Action |
 | --- | --- |
+| E | Leave the booth while the lane is quiet, or answer a dispatch call. |
 | 1 | Raise or lower the pass. The magnifying lens enlarges its security print. |
 | 2 | Use the intercom. The screen transcribes the claimed destination and four-digit pass number. |
 | 3 | Scan for concealed cargo under UV. |
@@ -35,6 +38,25 @@ Click the instruments or their labels. Every time-critical action also has a key
 | H / Esc | Open the field manual / pause. Both stop the shift clock. Esc closes the manual. |
 | M / F11 | Toggle audio / borderless fullscreen. |
 | Enter | Start or continue from the title, resume from pause, or start the next night from the shop. |
+
+## Outside the cabin
+
+The file timer pauses while you are outside. Your first deployment each night starts a **wave defense**. Hold off two waves on nights one and two, then three on night three. Runners close in quickly and brutes take more UV hits. Red dots on the radar show threats.
+
+After the third traveler each night, **city dispatch** reports an infected resident. If a shutter emergency is in progress, resolve that first. Follow the amber markers through South Market, the tram depot or Ward 12. Get close to each resident and hold E to scan. Clear all three contacts and contain the outbreak. The dual scanner upgrade also speeds up these scans.
+
+| Street control | Action |
+| --- | --- |
+| WASD / mouse | Move and look around. |
+| Shift | Sprint. |
+| Left mouse | Hold to fire the UV blaster. Only mimics take damage. |
+| R | Recharge the 16-shot cell early. An empty cell recharges automatically. |
+| Q | Flash nearby mimics and push them away. Seven-second cooldown. |
+| E | Hold near a resident to scan. Tap near the green medical cache to heal or at the booth door to return after clearance. |
+| F | Start two more waves once the area is clear. |
+| H / Esc | Read the street guide or pause. Both release the mouse. |
+
+The medical cache works once per outing. Five consecutive takedowns without getting hit restore 15 health. At zero health the patrol is lost and you can retry the night. When the sector is clear, walk back to the marked green **Gate 09** door. Each required mission pays $8 on return. Extra waves count toward the shift tally without paying another bonus.
 
 ## First inspection
 
@@ -146,13 +168,14 @@ make test         # headless C++ rules tests
 ./build/gate9 --smoke
 ```
 
-The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded campaigns plus breach, timeout, equipment and payroll cases.
+The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded campaigns with 600 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
 
 The Makefile uses the installed static Raylib library on macOS. Fonts use local system faces with a built-in Raylib fallback. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code. The app includes Raylib's license in its Resources folder.
 
 ## Code map
 
 - `src/game.*` holds the seeded queue, economy, upgrades, attack state and verdicts.
+- `src/field.cpp` and `src/field.hpp` manage dispatch, movement, wave encounters, contact scans and return to the booth. `src/city.cpp` draws the street and the UV blaster.
 - `src/scene.cpp`, `src/draw.hpp` and `src/shaders.hpp` build and illuminate the 3D scene.
 - `src/app.hpp`, `src/main.cpp` and `src/ui.cpp` handle the window, input, evidence, screens and saves.
 - `src/audio.hpp` synthesizes the soundscape and event cues.

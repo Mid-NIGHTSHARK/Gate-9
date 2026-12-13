@@ -64,6 +64,18 @@ void Scene::load(Fonts& f){
     frame=LoadRenderTexture(1600,900);feed=LoadRenderTexture(384,216);plate=LoadRenderTexture(512,512);
     SetTextureFilter(frame.texture,TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(plate.texture,TEXTURE_FILTER_BILINEAR);
+    signs=LoadRenderTexture(1024,1024);
+    SetTextureFilter(signs.texture,TEXTURE_FILTER_BILINEAR);
+    BeginTextureMode(signs);
+    ClearBackground(rgb(0x101b23));
+    const char* names[]={"SOUTH MARKET","TRAM DEPOT","WARD 12","GATE  09   /   ENTRY","NIGHT PHARMACY","HOTEL  LUNA","QUARANTINE","EVACUATION  >>"};
+    for(int i=0;i<8;i++){
+        C color=rgb(i==6 || i==5?0xff5839:i==4 || i==7?0x48ffde:0xffbe54);
+        f.text(f.display,names[i],512,128*i+15,133,color,4,.5f);
+        DrawRectangle(23,128*i+4,978,3,color);
+        DrawRectangle(23,128*i+120,978,3,color);
+    }
+    EndTextureMode();
     BeginTextureMode(plate);
     ClearBackground(rgb(0x283434));
     DrawRectangleLinesEx({13,13,486,486},5,rgb(0xbcbda7));
@@ -74,7 +86,7 @@ void Scene::load(Fonts& f){
     EndTextureMode();
 }
 void Scene::close(){
-    for(auto rt:{frame,feed,plate})UnloadRenderTexture(rt);
+    for(auto rt:{frame,feed,plate,signs})UnloadRenderTexture(rt);
     UnloadTexture(noiseTex);UnloadShader(world);UnloadShader(post);
 }
 void Scene::label(V p,float w,float h){
@@ -218,7 +230,11 @@ void Scene::human(V p,int style,float stride,float turn,bool monster){
     tube({0,1.33f,.017f},{0,1.57f,.02f},.088f,shade(skin,.68f));
     for(int s:{-1,1}){
         V shoulder={s*.243f,1.325f,0},elbow={s*.325f,1.08f,-s*stride*.14f},hand={s*.307f,.836f,.07f-s*stride*.29f};
-        if(monster){elbow={s*.43f,1.18f,.18f};hand={s*.333f,1.47f,.39f};}
+        if(monster){
+            float reach=s*stride;
+            elbow={s*(.43f-.079f*reach),1.18f-.11f*reach,.18f+.14f*reach};
+            hand={s*(.333f-.162f*reach),1.47f-.34f*fabsf(reach),.39f+.29f*reach};
+        }
         oval(shoulder,{.112f,.107f,.134f},cloth);
         tube(shoulder,elbow,.115f,cloth,.092f);
         tube(elbow,hand,.096f,cloth,.069f);
@@ -435,18 +451,23 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
         if(g.scan[Violet]>0 && !g.ready(Violet))mode=1;
         if(g.scan[Heat]>0 && !g.ready(Heat))mode=2+g.person().temp*.001f;
     }
-    Vector4 state{t,power,menu||cctv?0.f:1.f,mode};
+    bool street=g.deployed && !menu && !cctv;
+    if(street){visitor=cam.position;mode=0;}
+    Vector4 state{t,power,street?-1.f:menu||cctv?0.f:1.f,mode};
     SetShaderValue(world,eyeLoc,&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,subLoc,&visitor,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,stateLoc,&state,SHADER_UNIFORM_VEC4);
     BeginTextureMode(cctv?feed:frame);
-    ClearBackground(rgb(0x56828a));
+    ClearBackground(rgb(street?0x0b1827:0x56828a));
     BeginMode3D(cam);BeginShaderMode(world);rlDisableBackfaceCulling();
     rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
-    tunnel();
-    if(menu)outside();
-    else if(!cctv)booth(g);
-    if(visible && (menu || cctv || g.shutter<.999f))human(visitor,style,stride,turn,monster);
+    if(street)city(g);
+    else{
+        tunnel();
+        if(menu)outside();
+        else if(!cctv)booth(g);
+        if(visible && (menu || cctv || g.shutter<.999f))human(visitor,style,stride,turn,monster);
+    }
     rlEnd();rlDrawRenderBatchActive();
     BeginBlendMode(BLEND_ADDITIVE);rlDisableDepthMask();
     V right=Vector3Normalize(Vector3CrossProduct(cam.target-cam.position,Y));

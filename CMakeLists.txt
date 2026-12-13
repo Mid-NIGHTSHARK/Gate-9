@@ -12,11 +12,11 @@ FetchContent_Declare(raylib
 )
 FetchContent_MakeAvailable(raylib)
 
-add_library(gate9_rules STATIC src/game.cpp)
+add_library(gate9_rules STATIC src/game.cpp src/field.cpp)
 target_include_directories(gate9_rules PUBLIC src)
 target_compile_features(gate9_rules PUBLIC cxx_std_17)
 
-add_executable(gate9 src/main.cpp src/scene.cpp src/ui.cpp)
+add_executable(gate9 src/main.cpp src/scene.cpp src/ui.cpp src/city.cpp)
 target_link_libraries(gate9 PRIVATE gate9_rules raylib)
 # Keep the launcher path identical for single- and multi-configuration generators.
 set_target_properties(gate9 PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")

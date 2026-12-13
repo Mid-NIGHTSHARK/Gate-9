@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "../tests/patrol.hpp"
 #include <fstream>
 #include <cstdlib>
 #include <iostream>
@@ -59,6 +60,7 @@ void App::begin(Save s){
     store(s);g.begin(s);paused=manual=false;zoom=yaw=pitch=tween=entry=0;
 }
 void App::close(){
+    if(captured)EnableCursor();
     audio.close();UnloadRenderTexture(canvas);scene.close();fonts.close();CloseWindow();
 }
 void App::update(){
@@ -75,12 +77,34 @@ void App::update(){
         else if(g.screen==Screen::Duty)paused=!paused;
         else if(g.screen==Screen::Title)quit=true;
     }
-    if(IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty))manual=!manual;
+    if(IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
+        manual=!manual;fieldGuide=g.deployed && g.screen==Screen::Duty;
+    }
     if(!IsWindowFocused() && !test && g.screen==Screen::Duty)paused=true;
     bool duty=g.screen==Screen::Duty;
+    bool grab=duty && g.deployed && !paused && !manual && !test;
+    bool changed=grab!=captured;
+    if(changed){
+        if(grab)DisableCursor();else EnableCursor();
+        captured=grab;click=false;
+    }
     if(!paused && !manual){
         clock+=dt;entry+=dt;
-        if(duty){
+        if(duty && g.deployed && !test){
+            Input i;
+            i.forward=int(IsKeyDown(KEY_W))-int(IsKeyDown(KEY_S));
+            i.side=int(IsKeyDown(KEY_D))-int(IsKeyDown(KEY_A));
+            P delta=changed?P{}:GetMouseDelta();
+            i.lookX=delta.x*.0025f;i.lookY=-delta.y*.0025f;
+            i.sprint=IsKeyDown(KEY_LEFT_SHIFT)||IsKeyDown(KEY_RIGHT_SHIFT);
+            i.fire=!changed && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+            i.interact=IsKeyDown(KEY_E);i.pressed=IsKeyPressed(KEY_E);
+            i.vent=IsKeyPressed(KEY_R);i.burst=IsKeyPressed(KEY_Q);
+            i.again=IsKeyPressed(KEY_F);
+            g.patrol(dt,i);
+            click=false;
+            if(!g.deployed){entry=0;zoom=yaw=pitch=0;cam={};}
+        }else if(duty && !g.deployed){
             if(IsMouseButtonDown(MOUSE_BUTTON_RIGHT)){
                 P delta=GetMouseDelta();
                 yaw=std::clamp(yaw+delta.x*.002f,-.66f,.66f);
@@ -94,7 +118,12 @@ void App::update(){
             if(g.screen==Screen::Shop){Save next=g.save;next.night++;store(next);}
         }
     }
-    if(g.screen==Screen::Title || g.screen==Screen::Won || g.screen==Screen::Fired || g.screen==Screen::Shop){
+    if(g.deployed && (duty || g.screen==Screen::Fallen)){
+        const auto& f=g.field;
+        V eye={f.player.x,f.eye(),f.player.z};
+        V dir={f.ahead().x*cosf(f.pitch),sinf(f.pitch),f.ahead().z*cosf(f.pitch)};
+        cam={eye,eye+dir,Y,71,CAMERA_PERSPECTIVE};
+    }else if(g.screen==Screen::Title || g.screen==Screen::Won || g.screen==Screen::Fired || g.screen==Screen::Shop){
         V eye={-.22f+.08f*sinf(clock*.27f),1.40f,6.41f};
         cam={eye,eye+v(-.198f,.037f,-1.f),Y,52,CAMERA_PERSPECTIVE};
     }else{
@@ -109,16 +138,16 @@ void App::update(){
     }
 }
 void App::render(){
-    bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten;
+    bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten && g.screen!=Screen::Fallen;
     scene.draw(g,clock,cam,outside);
     if(!outside && g.warning())scene.draw(g,clock,Camera{{1.55f,3.2f,0},{0,1,-4},Y,55,CAMERA_PERSPECTIVE},false,true);
     BeginTextureMode(canvas);ClearBackground(BLACK);
-    scene.composite({0,0,1600,900},outside?0:g.noise+(g.danger()?.17f:0));
+    scene.composite({0,0,1600,900},outside?0:g.deployed?g.field.damage*.17f:g.noise+(g.danger()?.17f:0));
     if(manual)guide();
     else if(paused)pause();
     else switch(g.screen){
         case Screen::Title:title();break;
-        case Screen::Duty:hud();break;
+        case Screen::Duty:if(g.deployed)fieldHud();else hud();break;
         case Screen::Shop:shop();break;
         default:ending();break;
     }
@@ -127,7 +156,7 @@ void App::render(){
     BeginDrawing();ClearBackground(BLACK);
     DrawTexturePro(canvas.texture,{0,0,1600,-900},viewport,{},0,WHITE);
     EndDrawing();
-    SetMouseCursor(hover?MOUSE_CURSOR_POINTING_HAND:MOUSE_CURSOR_DEFAULT);
+    if(!captured)SetMouseCursor(hover?MOUSE_CURSOR_POINTING_HAND:MOUSE_CURSOR_DEFAULT);
     audio.update(g,paused||manual,test);
 }
 void App::frame(){update();render();}
@@ -156,6 +185,27 @@ int main(int argc,char** argv){
     app.load();
     if(app.test){
         for(int i=0;i<12;i++)app.demo(i);
+        auto shot=[&](const char* name){
+            app.frame();app.frame();
+            TakeScreenshot(("build/"+string(name)+".png").c_str());
+        };
+        app.begin({77,3});app.g.index=1;
+        shot("dispatch");
+        app.g.deploy();
+        app.g.patrol(2.1f,{});
+        for(int i=0;i<77;i++)app.g.patrol(.03f,{});
+        shot("field");
+        app.g.field.yaw=PI;app.g.field.player={0,-3.9f};
+        shot("door");
+        app.begin({77,1});app.g.defended=true;app.g.index=3;
+        shot("city-call");
+        app.g.deploy();app.g.field.player={-4.4f,-10.86f};
+        Input scan;scan.interact=true;scan.lookX=-.262f;
+        app.g.patrol(.46f,scan);shot("scan");
+        scan.lookX=0;app.g.patrol(.58f,scan);
+        Input fire;fire.fire=true;app.g.patrol(.04f,fire);shot("outbreak");
+        if(app.g.field.enemies.empty() || app.g.field.cells!=15)return 10;
+        app.fieldGuide=true;app.manual=true;shot("field-guide");
         // Exercise the same projected hit areas used by the left mouse button.
         auto clickAt=[&](P point){
             app.update();app.mouse=point;app.click=true;app.render();
@@ -169,11 +219,25 @@ int main(int argc,char** argv){
             clickAt({p.x,p.y+53+(id==Lever?90*app.g.shutter:0)});
         };
         app.begin({77});
+        clickAt({1430,772});
+        if(!app.g.deployed || app.g.field.job!=Call::Defense)return 12;
+        app.begin({77});
         for(int n=1;n<=3;n++){
             for(size_t i=0;i<app.g.line.size();i++){
                 if(app.g.incident==Incident::Tail){
                     app.g.tick(3.1f);app.frame();toolClick(Lever);
-                    app.g.tick(.5f);app.frame();app.g.tick(2.1f);toolClick(Lever);
+                    app.g.tick(.5f);app.frame();app.g.tick(2.1f);
+                    if(app.g.call()==Call::Patrol)toolClick(Lever);
+                }
+                if(app.g.call()!=Call::Patrol){
+                    app.frame();
+                    clickAt({560,570});
+                    if(!app.g.deployed)return 9;
+                    for(int step=0;step<3000 && app.g.deployed;step++){
+                        app.g.patrol(.033f,pilot(app.g.field));
+                        if(step%90==0)app.frame();
+                    }
+                    if(app.g.deployed || app.g.screen!=Screen::Duty)return 11;
                 }
                 app.g.tick(3.5f);
                 app.entry=4;app.frame();
@@ -182,7 +246,7 @@ int main(int argc,char** argv){
                     toolClick(tool);
                 }
                 app.g.tick(1.6f);app.frame();
-                for(int i=0;i<=Heat;i++)if(!app.g.ready(i))return 5;
+                for(int i=0;i<=Heat;i++)if(!app.g.ready(i)){std::cerr<<"Tool "<<i<<" failed on night "<<n<<" at file "<<app.g.index<<"\n";return 5;}
                 toolClick(app.g.person().clean()?Admit:Refuse);app.g.tick(3.3f);
             }
             app.g.tick(.1f);app.frame();

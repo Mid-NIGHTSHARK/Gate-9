@@ -1,4 +1,5 @@
 #pragma once
+#include "field.hpp"
 #include <array>
 #include <string>
 #include <vector>
@@ -11,8 +12,8 @@ enum Tool { Pass, Radio, Violet, Heat, Admit, Refuse, Lever, Total };
 enum Gear { CameraKit, Scanner, Locks, Alarm };
 enum class Phase { Walk, Inspect, Leave, Clear };
 enum class Incident { Quiet, Tail, Attack, Blocked };
-enum class Screen { Title, Duty, Shop, Won, Fired, Eaten };
-enum Cue { Tap, Chime, Speech, Sweep, Stamp, Clank, Cut, Knock, Safe, Step, Death, Bell, Warning, Buzz, CueCount };
+enum class Screen { Title, Duty, Shop, Won, Fired, Eaten, Fallen };
+enum Cue { Tap, Chime, Speech, Sweep, Stamp, Clank, Cut, Knock, Safe, Step, Death, Bell, Warning, Buzz, Zap, Shatter, PulseWave, Dispatch, Pain, CueCount };
 constexpr int prices[] = {35,55,65,35};
 constexpr const char* gearNames[] = {"CCTV link","Dual scanner","Steel deadbolt","Trip alarm"};
 constexpr const char* gearInfo[] = {"Shows the return before power fails.","UV and thermal run together, faster.","Stops one missed breach per shift.","Adds 3 seconds to the breach warning."};
@@ -30,6 +31,16 @@ struct Save {
 };
 struct Game {
     Save save;
+    Field field;
+    bool deployed=false,defended=false,traced=false;
+    int fieldKills=0;
+    Call call() const;
+    bool deploy();
+    void patrol(float dt,const Input& input);
+    void nextWave();
+    void spawn(Ground pos,Kind kind);
+    void strike(int index,int amount,float height);
+    void extract();
     Screen screen=Screen::Title;
     Phase phase=Phase::Walk;
     Incident incident=Incident::Quiet;
@@ -51,7 +62,7 @@ struct Game {
     bool danger() const {return incident==Incident::Attack;}
     bool warning() const {return incident==Incident::Tail && owns(CameraKit);}
     bool ready(int i) const {return scan[i]>=1;}
-    bool active() const {return phase==Phase::Inspect && !danger() && !closed && shutter<.02f;}
+    bool active() const {return !deployed && phase==Phase::Inspect && !danger() && !closed && shutter<.02f;}
     float limit() const {return save.night==1 ? 55 : save.night==2 ? 44 : 36;}
     void cue(Cue c){sounds.push_back(c);}
 };
