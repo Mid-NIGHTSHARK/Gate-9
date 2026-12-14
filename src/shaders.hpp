@@ -111,10 +111,41 @@ void main(){
    vec3 local=vec3(laneX*sign(p.x)-p.x,4.55-p.y,-row);
    float blink=room==1. && p.z< -6. && p.z> -14.? .89+.11*smoothstep(-.6,.6,sin(t*3.)+sin(t*4.7)):1.;
    light=vec3(.115,.16,.23)+ambient*lamp(local,n,.126)*3.67*blink;
-   if(room==2.)light+=vec3(.26,.39,.59)*sat(n.y+.6);
+   bool upper=room<=2. && p.z< -46.;
+   bool suite=room<=2. && (upper?abs(p.x)>2.4:abs(p.x)>10.);
+   if(room==2. && !suite)light+=vec3(.26,.39,.59)*sat(n.y+.6);
+   if(upper || suite){
+      float f=upper?4.:0.;
+      float x=upper?8.2:15.;
+      float z=upper?(p.z> -58.?-53.:-63.):room==1.?-13.:p.x<0.?-10.:-20.;
+      vec3 ceiling=vec3(sign(p.x)*x,3.12+f,z)-p;
+      if(!suite)ceiling=vec3(-p.x,7.57-p.y,mod(-p.z+2.2,4.4)-2.2);
+      light=vec3(.11,.14,.19)+ambient*lamp(ceiling,n,.22)*2.28;
+      if(room==2. && suite){
+         vec3 sky=vec3(sign(p.x)*(upper?13.9:19.9),f+1.92,z)-p;
+         float slat=.52+.48*smoothstep(.1,.25,fract((p.y+.39*abs(sky.x))/.28));
+         light+=vec3(.37,.61,.84)*lamp(sky,n,.17)*2.5*slat;
+         if(an.y>.96 && p.y<f+.03)base*=.79+.24*texture(texture0,p.xz*vec2(.17,5.)).r;
+      }
+   }
+   if(room==7.){
+      vec3 lamppost=vec3(sign(p.x)*14.-p.x,4.3-p.y,mod(1.-p.z+3.5,7.)-3.5);
+      light=vec3(.16,.24,.36)+vec3(1.,.56,.23)*lamp(lamppost,n,.1)*4.6;
+      vec3 stringLamp=vec3(mod(p.x+3.,6.)-3.,4.2-p.y,-11.66-p.z);
+      light+=vec3(1.,.29,.12)*lamp(stringLamp,n,.14)*2.42;
+      light+=vec3(.21,.69,.8)*lamp(vec3(0.,2.,-15.)-p,n,.09)*2.;
+   }
+   if(room==8.){
+      vec3 lampPos=vec3(-1.42,2.7,-3.1)-p;
+      vec3 dusk=vec3(-.2,1.9,-5.9)-p;
+      float shade=.31+.69*smoothstep(.0,.2,fract((p.y-.39*p.z+.19*p.x)/.24));
+      light=vec3(.22,.18,.19)+vec3(1.,.58,.25)*lamp(lampPos,n,.22)*2.88;
+      light+=vec3(.45,.62,.92)*lamp(dusk,n,.11)*shade*2.8;
+      light+=vec3(1.,.41,.09)*lamp(vec3(2.,1.43,-4.7)-p,n,1.)*1.7;
+   }
    if(room==3.)light+=vec3(1.,.54,.27)*lamp(vec3(-10.,1.7,mod(t,21.)*9.-72.)-p,n,.18)*3.;
    if(room==6.)light+=vec3(.06,.38,.56)*sat(1.-p.y*.44);
-   light+=vec3(.68,.82,.94)*lamp(eye-p,n,.14)*1.48;
+   light+=vec3(.68,.82,.94)*lamp(eye-p,n,.14)*(suite || room==8.?.54:1.32);
    light+=vec3(.11,.8,1.)*(streetFx.y*2.+streetFx.z)/(1.+.31*d*d);
  }
  vec3 col=base*light;

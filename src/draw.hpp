@@ -98,6 +98,7 @@ struct Scene {
     void tunnel();
     void interior(const Game& g);
     void wardHall();
+    void district(const Game& g);
     void courtyard();
     void platform();
     void market();
@@ -107,7 +108,7 @@ struct Scene {
     void planter(V p,float w,float d,float h,int id);
     void city(const Game& g);
     void streetSign(V center,V axis,float width,int row);
-    void emitter(const Agent& f);
+    void emitter(const Agent& f,Place site);
     void booth(const Game& g);
     float passage=0;
     void airlock(const Game& g);

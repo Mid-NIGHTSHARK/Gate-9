@@ -96,7 +96,7 @@ void husk(V p,float tilt,float gape,C skin,C eye){
     tube({0,.068f,.124f},{0,-.027f,.153f},.013f,skin,.024f,6);
     rlPopMatrix();
 }
-void mimic(const Enemy& e){
+void mimic(const Enemy& e,float floor){
     bool heavy=e.kind==Kind::Brute,fast=e.kind==Kind::Runner;
     C shell=rgb(0x394448),joint=rgb(0x271f24),ivory=rgb(0xb6b5ab),hot=glow(aura(e));
     C skin=e.chill?rgb(0x9ddddd):rgb(0xb6aa8f),raw=rgb(0x763e32);
@@ -107,7 +107,7 @@ void mimic(const Enemy& e){
     float stride=e.stagger || e.windup || e.chill?0:sinf(time*(fast?13.f:heavy?5.f:7.f));
     float breath=.5f+.5f*sinf(time*3.4f);
     float s=e.scale();
-    rlPushMatrix();rlTranslatef(e.pos.x,0,e.pos.z);rlRotatef(e.angle*RAD2DEG,0,1,0);
+    rlPushMatrix();rlTranslatef(e.pos.x,floor,e.pos.z);rlRotatef(e.angle*RAD2DEG,0,1,0);
     rlScalef(s,s,s);
     V chest=Y*(e.core()/s);
     if(e.kind==Kind::Siren){
@@ -236,17 +236,21 @@ void barricade(V center,float w){
 }
 void Scene::streetSign(V center,V axis,float width,int row){
     V a=axis*(width*.5f),b=Y*(width*.0625f);
-    float low=1-(row+1)*.03125f;
+    float low=1-(row%32+1)*.03125f,left=row/32*.5f;
     rlEnd();rlSetTexture(signs.texture.id);rlBegin(RL_QUADS);
     rlColor4ub(255,255,255,249);
-    vertex(center-a-b,0,low);vertex(center+a-b,1,low);
-    vertex(center+a+b,1,low+.03125f);vertex(center-a+b,0,low+.03125f);
+    vertex(center-a-b,left,low);vertex(center+a-b,left+.5f,low);
+    vertex(center+a+b,left+.5f,low+.03125f);vertex(center-a+b,left,low+.03125f);
     rlEnd();rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
 }
 void Scene::city(const Game& g){
     const auto& f=g.field;
     std::mt19937 rng(804);
-    if(f.room!=Street)interior(g);
+    auto atHeight=[&](Ground p,float h=0){return v(p.x,h+elevation(f.room,p),p.z);};
+    district(g);
+    if(f.offDuty())return;
+    if(f.room==Canal){}
+    else if(f.room!=Street)interior(g);
     else{
     box({0,-.115f,-17},34,.22f,55,rgb(0x414959,253));
     for(int s:{-1,1}){
@@ -541,7 +545,7 @@ void Scene::city(const Game& g){
             light(center,2.1f+.55f*beat,tint);
             continue;
         }
-        warningZone(e);
+        rlPushMatrix();rlTranslatef(0,elevation(f.room,e.aim),0);warningZone(e);rlPopMatrix();
         if(e.shadow){
             // The stolen coat is still intact. Long dark fingers and a pale
             // outline distinguish the double even without the HUD.
@@ -556,7 +560,7 @@ void Scene::city(const Game& g){
             light(feet+Y*1.52f,2.1f,edge);
             continue;
         }
-        mimic(e);
+        mimic(e,elevation(f.room,e.pos));
         float reach=(e.kind==Kind::Brute?.56f:.43f)*e.scale();
         V core=atHeight(e.pos,e.core())+v(sinf(e.angle),0,cosf(e.angle))*reach;
         light(core,(e.windup?1.76f:.68f)*e.scale(),aura(e));
@@ -576,8 +580,8 @@ void Scene::city(const Game& g){
         light(center,4*(1-ratio),0xff3e10);
     }
     for(const auto& b:f.embers){
-        V point=atHeight(b.pos,b.y);
-        V tail=atHeight(b.velocity,b.vy);
+        V point={b.pos.x,b.y,b.pos.z};
+        V tail={b.velocity.x,b.vy,b.velocity.z};
         if(Vector3Distance(point,cam.position)<.45f)continue;
         float trail=std::min(.058f,(1.6f-b.life)*.54f);
         oval(point,{.128f,.128f,.128f},glow(0xffed8a),5,8);
@@ -653,9 +657,10 @@ void Scene::city(const Game& g){
             if(other.device==Emitter::UV && other.flashTime()>.61f)beam(foot+Y*1.27f,atHeight(other.impact,other.impactY),.014f,.014f,glow(0xcdf4de));
         }
     }
-    if(g.deployed && a.health && passage<.26f)emitter(a);
+    if(g.deployed && a.health && passage<.26f)emitter(a,f.room);
 }
-void Scene::emitter(const Agent& f){
+void Scene::emitter(const Agent& f,Place site){
+    auto atHeight=[&](Ground p,float h){return v(p.x,h+elevation(site,p),p.z);};
     V dir=Vector3Normalize(cam.target-cam.position),right=Vector3Normalize(Vector3CrossProduct(dir,Y));
     V up=Vector3CrossProduct(right,dir);
     Emitter device=f.swap>.14f?f.last:f.device;
@@ -677,36 +682,32 @@ void Scene::emitter(const Agent& f){
     C energy=glow(f.vent?0xff6422:f.charge==100?0x57ffff:0x55ccff);
     C carbon=rgb(0x171a21),graphite=rgb(0x303847),ceramic=rgb(0x8d9a9d);
     if(device==Emitter::UV){
-        // Rotating induction rings around a UV crystal.
-        sleeve(-.118f,.078f,.083f,.069f,graphite);
-        sleeve(-.128f,-.109f,.079f,.087f,carbon);
-        sleeve(-.132f,-.129f,.055f,.055f,steel);
-        sleeve(-.136f,-.132f,.05f,.05f,carbon);
-        sleeve(.073f,.31f,.03f,.018f,energy);
-        sleeve(.067f,.09f,.074f,.064f,carbon);
-        sleeve(.09f,.096f,.064f,.064f,energy);
-        sleeve(.096f,.123f,.064f,.047f,steel);
-        for(int i=0;i<3;i++){
-            float z=.161f+.064f*i+.016f*kick;
-            float radius=.062f+.006f*sinf(t*4+i);
-            for(int j=0;j<12;j++){
-                float a=j*PI/6+t*(i==1?-1:1)+f.arc*7;
-                V radial=right*cosf(a)+up*sinf(a),tangent=up*cosf(a)-right*sinf(a);
-                V center=base+axis*z+radial*radius;
-                block(center,radial*.009f,tangent*(.27f*radius),axis*.013f,carbon);
-                block(center+radial*.009f,radial*.003f,tangent*(.26f*radius),axis*.009f,j%3?steel:energy);
-            }
+        // Compact dark service sidearm with a luminous UV sight.
+        piece(0,.006f,.013f,.115f,.108f,.31f,graphite);
+        piece(0,.05f,.019f-.047f*recoil,.119f,.067f,.348f,steel);
+        piece(0,-.099f,-.071f,.103f,.179f,.117f,carbon);
+        for(float side:{-1.f,1.f}){
+            for(int i=0;i<7;i++)piece(.06f*side,.05f,-.121f+.012f*i-.047f*recoil,.008f,.047f,.005f,carbon);
+            piece(.033f*side,.094f,-.116f,.024f,.024f,.029f,carbon);
+            piece(.033f*side,.094f,-.132f,.011f,.01f,.003f,energy);
         }
+        piece(0,.093f,.162f,.014f,.026f,.018f,energy);
+        piece(0,.007f,-.151f,.063f,.019f,.012f,energy);
+        oval(local(-.015f,-.144f,-.06f),{.094f,.13f,.104f},carbon);
+        tube(local(.007f,-.169f,-.075f),local(.101f,-.35f,-.23f),.089f,rgb(0x42544f),.132f);
     }else if(device==Emitter::Frost){
         energy=glow(0x91e1ff);
-        sleeve(-.117f,.168f,.087f,.049f,rgb(0xadc3bf));
-        sleeve(-.131f,-.112f,.076f,.087f,graphite);
+        sleeve(-.14f,.106f,.082f,.079f,graphite);
         for(float s:{-1.f,1.f}){
-            piece((.056f+.03f*kick)*s,0,.206f,.043f,.096f,.274f,ceramic);
-            for(int j=0;j<8;j++)piece(.053f*s,.052f,.12f+.029f*j,.063f,.017f,.012f,carbon);
-            piece(.029f*s,0,.214f,.009f,.09f,.232f,energy);
+            tube(local(.044f*s,.032f,.056f),local(.044f*s,.032f,.568f),.044f,carbon);
+            tube(local(.044f*s,.032f,.55f),local(.044f*s,.032f,.573f),.046f,steel);
+            piece(.077f*s,.013f,.163f,.009f,.013f,.295f,energy);
         }
-        sleeve(.114f,.332f,.036f,.005f,energy);
+        float cycle=.111f*sinf(PI*kick);
+        piece(0,-.057f,.29f-cycle,.153f,.098f,.269f,rgb(0x84482c));
+        for(int j=0;j<9;j++)piece(0,-.057f,.18f+.026f*j-cycle,.158f,.102f,.01f,rgb(0x492a21));
+        oval(local(-.036f,-.106f,.23f-cycle),{.115f,.077f,.126f},carbon);
+        tube(local(-.09f,-.106f,.206f-cycle),local(-.31f,-.297f,-.065f),.074f,rgb(0x40554d),.11f);
     }else{
         energy=glow(0xff993f);
         sleeve(-.13f,.31f,.092f,.097f,carbon);
@@ -717,6 +718,7 @@ void Scene::emitter(const Agent& f){
         for(float side:{-1.f,1.f})piece(side*.06f,.077f,.134f,.028f,.018f,.34f,steel);
         sleeve(.31f,.326f,.102f,.105f,steel);
     }
+    if(device!=Emitter::UV){
     piece(0,-.064f,.036f,.121f,.052f,.32f,carbon);
     piece(0,-.103f,-.054f,.093f,.062f,.147f,graphite);
     for(float s:{-1.f,1.f}){
@@ -726,6 +728,7 @@ void Scene::emitter(const Agent& f){
         for(int j=0;j<5;j++)piece(.09f*s,.002f,-.06f+.013f*j,.004f,.03f,.006f,carbon);
         piece(.052f*s,.057f,-.014f,.022f,.025f,.148f,graphite);
         piece(.052f*s,.071f,-.012f,.006f,.003f,.116f,energy);
+    }
     }
     if(f.vent){
         // Slide the spent power cell out, then seat a fresh one.
@@ -744,6 +747,7 @@ void Scene::emitter(const Agent& f){
         }
         tube(palm,palm-up*.24f-right*.1f-axis*.21f,.065f,rgb(0x415954),.102f);
     }
+    if(device!=Emitter::UV){
     piece(0,.076f,-.024f,.07f,.012f,.154f,carbon);
     for(int j=0;j<8;j++)piece(0,.084f,-.076f+.015f*j,.037f,.004f,.008f,j*2<f.cells?energy:steel);
     for(int i=0;i<24;i++){
@@ -754,7 +758,8 @@ void Scene::emitter(const Agent& f){
     }
     for(float s:{-1.f,1.f})piece(.012f*s,0,-.137f,.007f,.036f,.003f,energy);
     piece(0,0,-.137f,.035f,.006f,.003f,energy);
-    V tip=base+axis*.32f;
+    }
+    V tip=base+axis*(device==Emitter::UV?.19f:device==Emitter::Frost?.57f:.32f);
     light(tip,.27f,device==Emitter::Flare?0xff802a:0x1ccdee);
     if(device==Emitter::Frost && kick>.38f){
         float progress=(1-kick)/.62f;

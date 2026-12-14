@@ -31,9 +31,16 @@ inline Input pilot(const Field& f){
     }else if(f.finished){
         i.pressed=f.atDoor();i.forward=i.pressed?0:1;
     }
+    if(i.forward)goal=waypoint(f.room,f.player,goal);
+    if(i.fire){
+        height+=elevation(f.room,goal)-elevation(f.room,f.player);
+        if(!clearPath(f.room,f.player,goal)){i.forward=1;goal=waypoint(f.room,f.player,goal);}
+    }
     Ground dir=goal-f.player;
     if(i.forward>0)for(int j=0;j<fixtureCount;j++)
         if(f.fixture(j) && fixtures[f.room][j].contains(f.player+dir.unit()*.52f,.25f))i.dash=true;
+    if(i.forward>0)for(int j=0;j<4;j++)
+        if(!(f.broken[f.room]&(1<<j)) && (f.player+dir.unit()*.48f-f.crate(j)).length()<.9f)i.dash=true;
     i.lookX=std::atan2(dir.x,-dir.z)-f.yaw;
     i.lookY=std::atan2(height-f.eye(),dir.length())-f.pitch;
     return i;

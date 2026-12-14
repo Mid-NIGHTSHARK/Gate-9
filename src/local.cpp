@@ -53,7 +53,7 @@ Camera App::arrival(Camera to)const{
     return to;
 }
 Camera App::fieldCamera(const Agent& a)const{
-    V eye{a.player.x,a.health?a.eye():.53f,a.player.z};
+    V eye{a.player.x,elevation(g.field.room,a.player)+(a.health?a.eye():.53f),a.player.z};
     V dir{a.ahead().x*cosf(a.pitch),sinf(a.pitch),a.ahead().z*cosf(a.pitch)};
     float fov=(g.field.duo?82:71)+7*sinf(PI*a.dash/.28f)-14*sinf(PI*g.field.finisher/.53f);
     return {eye,eye+dir,Y,fov,CAMERA_PERSPECTIVE};
@@ -170,7 +170,10 @@ void App::splitHud(int id){
         mono(text,mid+pos,y+4,20,col,.5);
     };
     marker(other.player,other.health?(id?"P1":"P2"):"REVIVE",other.health?tint:coral,192);
-    if(f.guarding())marker(f.passenger,f.peril?"PINNED":"BUS",amber,238);
+    if(!f.endless && f.finished && f.errand()){
+        auto stop=*f.errand();
+        marker(f.routeTo(stop.room,stop.point),f.room==stop.room?"JOB":placeName[stop.room],amber,238);
+    }else if(f.guarding())marker(f.passenger,f.peril?"PINNED":"BUS",amber,238);
     else if(f.interiorCase())marker(f.objective(),f.room==Street?placeName[f.destination]:"SITE",amber,238);
     else if(f.nearest()>=0)marker(f.sites[f.nearest()],"CONTACT",amber,238);
     else if(f.finished && !f.endless)marker(door,f.room==Street?"BOOTH":"EXIT",sea,238);
@@ -199,9 +202,11 @@ void App::splitHud(int id){
     rect(x,779,800,121,alpha(ink,.89f));
     string hint=id?"IJKL Move    Arrows Look    U Fire    . Cycle    O Arc":
         f.atDoor()?"E Return    F Waves    G Cycle":!f.interaction().empty()?f.interaction():"G Cycle    Q Flash    Space Dash    Tab Pack";
+    if(!id && !f.interaction().empty())hint=f.interaction();
+    if(!id && f.coldTime && f.interaction().empty())hint="Delivery bonus +$10   "+num(int(ceilf(f.coldTime)))+"s";
     if(!id && f.raid)hint="Clear the ambush or escape";
     if(!id && f.guarding())hint="F Stop / run    3 Dome    G Cycle";
-    if(!id && f.finished && g.freeMode && f.room==Street)hint="T Dispatch    F Waves    E Interact    G Cycle";
+    if(!id && f.finished && g.freeMode && f.room==Street && f.interaction().empty())hint="T Dispatch    F Waves    E Interact    G Cycle";
     if(!id && f.nearest()>=0)hint="Hold E near the marked contact";
     if(id && IsGamepadAvailable(0))hint="RT Fire    RB Cycle    LB Arc    A Dash";
     if(a.vent)hint="Recharging";

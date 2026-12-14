@@ -101,7 +101,7 @@ void App::close(){
     audio.close();UnloadRenderTexture(canvas);scene.close();fonts.close();CloseWindow();
 }
 void App::syncCursor(){
-    bool grab=g.screen==Screen::Duty && (g.deployed || walking) && !briefing && !paused && !manual && !notebook && !test;
+    bool grab=g.screen==Screen::Duty && (g.deployed || walking) && !briefing && !paused && !manual && !notebook && !atlas && !test;
     if(grab==captured)return;
     if(grab)DisableCursor();else EnableCursor();
     captured=grab;click=false;
@@ -118,19 +118,21 @@ void App::update(const Input* scripted){
     dt=std::min(GetFrameTime(),.075f);
     hover=false;click=IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     if((IsKeyPressed(KEY_F2) || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0,GAMEPAD_BUTTON_MIDDLE_RIGHT)))
-        && (g.screen==Screen::Title || g.screen==Screen::Duty))join();
+        && (g.screen==Screen::Title || (g.screen==Screen::Duty && !g.field.offDuty())))join();
     if(IsKeyPressed(KEY_F11))ToggleBorderlessWindowed();
     if(IsKeyPressed(KEY_M))audio.muted=!audio.muted;
     if(IsKeyPressed(KEY_ESCAPE)){
-        if(briefing){briefing=false;g.screen=Screen::Title;}
+        if(atlas)atlas=false;
+        else if(briefing){briefing=false;g.screen=Screen::Title;}
         else if(notebook)notebook=false;
         else if(manual)manual=false;
         else if(g.screen==Screen::Duty)paused=!paused;
         else if(g.screen==Screen::Title)quit=true;
     }
-    if(!briefing && IsKeyPressed(KEY_TAB) && !manual && !paused && (g.screen==Screen::Duty || g.screen==Screen::Title))
+    if(!paused && !manual && !notebook && g.deployed && !g.field.offDuty() && g.screen==Screen::Duty && IsKeyPressed(KEY_N))atlas=!atlas;
+    if(!atlas && !briefing && IsKeyPressed(KEY_TAB) && !manual && !paused && (g.screen==Screen::Duty || g.screen==Screen::Title))
         notebook=!notebook;
-    if(!briefing && !notebook && IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
+    if(!atlas && !briefing && !notebook && IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
         manual=!manual;fieldGuide=g.deployed && g.screen==Screen::Duty;
     }
     if(!IsWindowFocused() && !test && g.screen==Screen::Duty)paused=true;
@@ -144,7 +146,7 @@ void App::update(const Input* scripted){
     const bool interact=scripted?scripted->pressed:IsKeyPressed(KEY_E);
     bool leave=interact || doorClick;
     doorClick=false;
-    const bool running=!briefing && !paused && !manual && !notebook;
+    const bool running=!briefing && !paused && !manual && !notebook && !atlas;
     const bool inDoor=crossing>0;
     if(running){
         clock+=dt;entry+=dt;
@@ -172,10 +174,17 @@ void App::update(const Input* scripted){
             for(int slot=0;slot<Items;slot++)if(IsKeyPressed(KEY_ONE+slot))i.item=slot;
             Place before=g.field.room;
             i.again=IsKeyPressed(KEY_F);
-            i.contract=IsKeyPressed(KEY_T);
+            i.contract=IsKeyPressed(KEY_T);i.track=IsKeyPressed(KEY_Y) || (!g.field.duo && IsKeyPressed(KEY_J));
             float wheel=GetMouseWheelMove();
             i.cycle=IsKeyPressed(KEY_G) || wheel<0?1:wheel>0?-1:0;
+            int cash=g.save.cash;
             g.patrol(dt,scripted?*scripted:i,g.field.duo?partnerInput():Input{});
+            if(before==Quarters && cash!=g.save.cash){
+                Save next=g.save;next.night++;store(next);
+            }
+            if(g.field.sleep>=1.65f){
+                Save next=g.save;next.night++;begin(next);briefing=!test;cam={};return;
+            }
             if(before!=g.field.room)crossing=test?0:doorTime;
             click=false;
         }else if(duty && !wasOutside && (walking || IsKeyPressed(KEY_B) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_S)) && !g.danger()){
@@ -211,6 +220,11 @@ void App::update(const Input* scripted){
     }
     if(g.deployed && (duty || g.screen==Screen::Fallen)){
         cam=fieldCamera(g.field);
+        if(g.field.sleep){
+            float k=ease(g.field.sleep/.84f);
+            cam.position=Vector3Lerp(cam.position,{-2.45f,1.21f,-3.77f},k);
+            cam.target=cam.position+v(0,-.31f+k*1.2f,-1.f);
+        }
     }else if(walking && duty){
         V eye{cabin.x,1.62f+.019f*sinf(pace),cabin.z};
         cam={eye,eye+v(sinf(yaw)*cosf(pitch),sinf(pitch),-cosf(yaw)*cosf(pitch)),Y,68,CAMERA_PERSPECTIVE};
@@ -242,7 +256,7 @@ void App::update(const Input* scripted){
 void App::render(){
     bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten && g.screen!=Screen::Fallen;
     if(g.screen==Screen::Duty && !g.deployed && tween>0)scene.photograph(g.person().style);
-    bool split=g.deployed && g.field.duo && g.screen==Screen::Duty;
+    bool split=g.deployed && !g.field.offDuty() && g.field.duo && g.screen==Screen::Duty;
     scene.passage=g.screen==Screen::Duty?crossing/doorTime:0;
     if(split){
         scene.draw(g,clock,arrival(cam),false,false,0);
@@ -263,7 +277,8 @@ void App::render(){
     if(split){
         for(int id=0;id<2;id++)scene.composite({800.f*id,0,800,900},0,id);
     }else scene.composite({0,0,1600,900},outside?0:g.deployed?g.field.damage*.17f:g.noise+(g.danger()?.17f:0));
-    if(briefing)chapter();
+    if(atlas)floorPlan();
+    else if(briefing)chapter();
     else if(notebook)journal();
     else if(manual)guide();
     else if(paused)pause();
@@ -286,7 +301,7 @@ void App::render(){
     EndDrawing();
     syncCursor();
     if(!captured)SetMouseCursor(hover?MOUSE_CURSOR_POINTING_HAND:MOUSE_CURSOR_DEFAULT);
-    audio.update(g,paused||manual||notebook,test);
+    audio.update(g,paused||manual||notebook||atlas,test);
 }
 void App::frame(){update();render();}
 void App::demo(int shot){
@@ -430,13 +445,23 @@ int main(int argc,char** argv){
         app.g.field.mission=Case::Rescue;app.g.field.destination=Hospital;
         app.g.field.sites[0]=caseSites[Hospital][3];
         const char* shots[]={"street","hospital","flats","metro","shops","archive","vault"};
-        for(int i=Hospital;i<Places;i++){
+        for(int i=Hospital;i<=Vault;i++){
             app.g.travel(Place(i));app.g.field.player={0,.15f};app.g.field.yaw=0;app.g.field.noteTime=0;
             if(i<=Shops){
                 app.g.field.destination=Place(i);app.g.field.sites[0]=caseSites[i][3];
             }else app.g.field.finished=true;
             shot(shots[i]);
         }
+        auto viewRoom=[&](Place p,Ground point,float yaw,const char* name){
+            auto& f=app.g.field;f.room=p;f.player=point;f.yaw=yaw;f.pitch=-.09f;f.finished=true;
+            shot(name);
+        };
+        viewRoom(Hospital,{-.75f,-33},0,"stairs");
+        app.atlas=true;shot("map");app.atlas=false;
+        viewRoom(Hospital,{0,-50},-.45f,"upper");
+        viewRoom(Hospital,{-10,-13},-1.57f,"pharmacy");
+        viewRoom(Flats,{3,-63},1.57f,"flat204");
+        viewRoom(Canal,{0,1},0,"canal");
         app.notebook=true;shot("journal");app.notebook=false;
         app.g.screen=Screen::Title;app.notebook=true;shot("record");app.notebook=false;
         app.begin({37,5});app.g.index=1;app.g.deploy();app.g.field.wave=2;app.g.field.delay=0;
@@ -462,6 +487,10 @@ int main(int argc,char** argv){
         if(!app.checkpoint || app.checkpoint->night!=3 || app.checkpoint->gear!=7 || app.checkpoint->clues!=3)return 21;
         Save rescueRun{77,7};rescueRun.rescued=8;app.store(rescueRun);app.restore();
         if(!app.checkpoint || app.checkpoint->rescued!=8)return 24;
+        app.begin({43,2});app.g.tick(4);app.g.line[0].fault=Fault::Cold;
+        app.g.use(Admit);app.g.tick(.6f);shot("intercept");
+        clickAt(app.project(app.scene.visitor+Y*1.34f));
+        if(!app.g.recalled)return 31;
         app.begin({77});
         for(int n=1;n<=nights;n++){
             for(size_t i=0;i<app.g.line.size();i++){
@@ -505,6 +534,12 @@ int main(int argc,char** argv){
                     app.checkpoint->skills!=app.g.save.skills || app.checkpoint->clues!=app.g.save.clues || app.checkpoint->stock!=app.g.save.stock || app.checkpoint->gear!=app.g.save.gear || app.checkpoint->cash!=app.g.save.cash)return 7;
                 Game resumed;resumed.begin(*app.checkpoint);
                 clickAt({1100,777});
+                if(!app.g.field.offDuty())return 29;
+                if(n==1)shot("quarters");
+                app.g.field.player={-1.f,-3.4f};doorPress();
+                if(!app.g.field.sleep)return 30;
+                app.g.field.sleep=1.7f;
+                Input empty;app.update(&empty);
                 if(app.g.save.night!=n+1)return 6;
                 for(size_t j=0;j<resumed.line.size();j++){
                     const auto &a=resumed.line[j],&b=app.g.line[j];

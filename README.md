@@ -31,8 +31,8 @@ Use **G** or the mouse wheel outside to cycle emitters. Each one has a different
 
 | Emitter | Cells | Best use |
 | --- | --- | --- |
-| UV | 1 | Rapid precision hits. Aim at glowing cores to double damage and build arc. |
-| Frost | 3 | Freeze a group in a forward cone within 8 m. Cover blocks the effect. Bosses shake it off quickly and thawing enemies briefly resist another freeze. |
+| UV pistol | 1 | Rapid precision hits. Aim at glowing cores to double damage and build arc. |
+| Cryo shotgun | 3 | Freeze a group in a forward cone within 8 m. Hits inside 3.5 m deal extra damage. Cover blocks the effect. Bosses shake it off quickly and thawing enemies briefly resist another freeze. |
 | Flare | 4 | A bright projectile arcs through the air. Lead a moving target or land it at a group's feet for a 3.6 m burst. |
 
 Hit a frozen enemy directly with Flare for thermal shock. The burst expands to 6 m and grants 25 bonus arc. You can switch devices yourself or set up the combo together.
@@ -84,6 +84,8 @@ Click the instruments or their labels at the desk. Press **H** for controls. **T
 
 ## Outside the cabin
 
+**Stop a departing mimic.** If you approved a mimic, watch for a red ring as it turns away. Click the moving ring or press **F** while the window is open to fire a UV pulse through the glass. You have just under three seconds. Interception prevents the delayed breach and removes 15 infection points. The fine and inspection error stand. Ordinary travelers cannot be targeted.
+
 **Return through the green door.** Tap E near the entrance, even mid-wave or during a trace. Revive any downed partner first. A green marker points back to the booth. The street pauses while you work the desk, and the file timer pauses outside. Your health, UV charge, enemies and completed scans stay with the current shift. Leaving the game still resets to the start of the night.
 
 **Protect the crossing.** The rear camera shows the street while the permit is lowered. After the first file closes, dispatch calls in a swarm. A false approval on the first file adds a runner to each remaining defense wave. Defend against three waves on nights 3, 5 and 7, and two waves on the other nights.
@@ -91,6 +93,20 @@ Click the instruments or their labels at the desk. Press **H** for controls. **T
 **Answer dispatch.** The second call starts after three files and a successful defense. Your first case is a duplicate pass. Hold E to scan the three numbered contacts and contain the outbreak. On later nights the city may send you to evacuate a resident, find a missing traveler or restore power. Check the amber marker and hold E at each objective. Follow the bag to its owner on a missing-person call. Bring survivors back to the green exit, wait for them to catch up and press E. Finish the seventh case beneath the city.
 
 **Explore between calls.** The street connects four playable areas through glowing doors. Walk up and press E. Facing away from the booth you will find the hospital and underground line on the left, apartments and abandoned shops on the right. Street waves and outdoor pass traces temporarily close those doors. Inside, the green exit leads back out, even during combat. Re-enter to resume a suspended fight. The door cycle takes about a second. Combat pauses while you pass through. Blue radar dots are supply cases. Two hidden rooms hold recordings about the origin of the infection.
+
+**Walk between districts.** Use the north gate at the end of the street to enter Canal Square. Its west doors lead to the hospital and station. The east doors lead to the flats and market. Each district has a signed rear exit to the square and a front exit to Gate 09. Use E to cross these thresholds. Take a rescued resident through either exit when the area is clear. The south exit in the square returns to Gate 09.
+
+**Explore upstairs.** Walk directly into the pharmacy and triage rooms on the hospital ground floor. Climb the stairs at the far end to reach surgery, radiology and wards 21 and 23. Apartments 101 and 102 open off the courtyard. Flats 201 through 204 are upstairs. Each flat has a living area and a separate bedroom. Press **N** for a plan of your current building and **Y** to change tracked jobs. Solid walls, beds, counters, trees, tall shelving and tanks stay intact. Orange capacitors break on a hit or dash. A brown obstacle on the floor map can break.
+
+**Neighborhood calls.** These optional jobs are available during story shifts and Free Mode. Press **E** at each marked stop. Progress lasts for the current shift or Free Mode session. A patrol ambush can follow the second stop. Deal with it or escape through a district door.
+
+| Call | Route | Reward |
+| --- | --- | --- |
+| Cold chain | Pharmacy → flat 204 → triage | $18 and 8 less infection. Earn another $10 by reaching 204 within 55 seconds of picking up the cold pack. |
+| The spare key | Flat 101 → flat 201 → Canal Square | $20 and a rescue |
+| Lights on the water | Canal Square → market → station | $16, full arc and restored lights in the square |
+
+**Finish a shift.** After a successful story night, buy upgrades and select **Staff quarters**. Walk to the radio by the window and press **E** for a report and a one-time $5 bonus. The door behind you returns to headquarters. Approach the bed and press **E** to sleep until the next briefing. The seventh night goes straight to the ending. The next night is checkpointed at headquarters so quitting before sleep keeps your progress.
 
 Look for the gap on the right at hospital intake. The next isolation screen opens on the left. Brutes push through the middle of the ward. In the apartment courtyard, keep sight of both sides of the garden as runners close in. At the station, look beyond the fare gates for sirens. In the market, cut through a shelf with a dash to escape an ambush. The old archive and cold store have their own routes through the stacks and cooling tanks.
 
@@ -102,7 +118,9 @@ You can finish more files before responding to a call. Both calls and the remain
 | Shift | Sprint. |
 | Space | Dash in your movement direction, or forward if standing still. You are immune during the dash. Recharges in 2.2 seconds. |
 | Left mouse | Hold to use your current emitter. Glowing cores take bonus damage. |
-| G or wheel | Cycle UV, Frost and Flare. |
+| G or wheel | Cycle UV pistol, cryo shotgun and Flare. |
+| N | Pause patrol and open the floor map with both players, exits, calls and supply cases. |
+| Y | Track the next open neighborhood call, including on the map. |
 | T | Accept a Free Mode call on a clear street. |
 | Right mouse or C | At 100% arc charge, face a mimic to release chain lightning. |
 | R | Recharge the 16-cell reserve early. An empty cell recharges automatically. |
@@ -150,7 +168,7 @@ Night one gives 55 seconds per file, night two gives 44 and nights three through
 - **Endless survival** starts directly in the street with all training. It alternates bosses every fourth wave and resupplies you every third. Use Esc to return to the title. This mode preserves the campaign checkpoint.
 - The six service awards grant permanent bonuses for a perfect shift, a rescue, a secret tape, defeating a boss, finishing the campaign and surviving five endless waves. The game stores them and your best wave in a separate `shift.txt.profile` file.
 
-**Continue** restarts the current night with the same queue, opening balance, equipment and city history. Older three-night checkpoints are accepted. The game saves when you begin a night, reach the shop and buy gear or training. Starting a fresh story replaces the previous checkpoint when you accept the first briefing. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
+**Continue** restarts the current night with the same queue, opening balance, equipment and city history. Older three-night checkpoints are accepted. The game saves when you begin a night, reach headquarters, buy gear or training, or collect the radio bonus. Starting a fresh story replaces the previous checkpoint when you accept the first briefing. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
 
 ## Build from source
 
@@ -253,7 +271,7 @@ Gate 9 embeds renamed subsets of Barlow Condensed, Barlow Semi Condensed and IBM
 - `src/game.*` holds the seeded queue, economy, upgrades, attack state and verdicts.
 - `src/field.cpp` and `src/field.hpp` manage dispatch, movement, wave encounters, contact scans and return to the booth. `src/devices.cpp` handles firing patterns, cover and projectile impacts. `src/city.cpp` draws the street, enemies and animated emitters.
 - `src/scene.cpp`, `src/draw.hpp` and `src/shaders.hpp` build and illuminate the 3D scene.
-- `src/campaign.cpp` manages city cases, weather, supplies, training and endings. `src/interiors.cpp` builds the six additional spaces.
+- `src/campaign.cpp` manages city cases, weather, supplies, training and endings. `src/interiors.cpp` builds the district interiors. `src/routes.cpp` owns permanent geometry, movement, route finding, errands and rest. `src/districts.cpp` renders the wings, canal square and quarters.
 - `src/app.hpp`, `src/main.cpp` and `src/ui.cpp` handle the window, input, evidence, screens and saves.
 - `src/local.cpp` handles cabin movement, story briefings, local inputs, split views and co-op overlays.
 - `src/audio.hpp` synthesizes the soundscape and event cues.

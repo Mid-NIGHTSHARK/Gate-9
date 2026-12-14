@@ -36,3 +36,11 @@ A successful deploy, extraction or room change starts a 1.08 second door sequenc
 Room geometry uses half extents in `field.hpp`. Movement, breakable cover, spawn checks and emitter traces read the same fixtures. The district also selects its pickup coordinates, mission stops, opening enemy formation, light palette and animated scenery. Layout tests keep stops and supplies clear of fixtures.
 
 `devices.cpp` resolves UV immediately, tests Frost against a cone and intervening cover, and advances Flare projectiles in short steps. Each projectile keeps its owner after a swap. Hit feedback uses the original shot duration. Both players share enemy freeze and thaw timers. Late-wave nests can hatch once per wave. New enemies are appended only after the enemy update loop finishes.
+
+## Walkable districts
+
+Hospital and apartment floors share a continuous XZ navigation space. A stair run from z = -38 to -46 raises the floor by four metres. Camera, actors, projectiles and interaction markers sample the same elevation. All doors within each building are open passages. The front and rear exits switch district coordinates. Canal Square joins the four rear entrances and the north street gate.
+
+Permanent furniture and walls are built once per district in `routes.cpp`. The renderer, hit tracing, movement, route map and navigation grid consume these structures. Short motion substeps keep a dash from skipping through a wall. If the direct route is blocked, a breadth-first search finds a path through permanent obstacles and selects the furthest visible waypoint. The player, companions and test pilot share collision rules. Breakable props are tracked separately and have an explicit allowlist.
+
+Side calls keep independent progress through the current shift. The cold delivery timer advances during patrol. The booth interception window checks the current departing visitor and preserves the penalty. Headquarters keeps the next-night checkpoint. Quarters use the same first-person movement with a single shared view and a separate interaction path for the bed, radio and return door.

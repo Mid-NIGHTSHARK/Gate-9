@@ -55,20 +55,24 @@ void Scene::load(Fonts& f){
     frame=LoadRenderTexture(1600,900);feed=LoadRenderTexture(384,216);plate=LoadRenderTexture(512,512);
     SetTextureFilter(frame.texture,TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(plate.texture,TEXTURE_FILTER_BILINEAR);
-    signs=LoadRenderTexture(1024,4096);
+    signs=LoadRenderTexture(2048,4096);
     SetTextureFilter(signs.texture,TEXTURE_FILTER_BILINEAR);
     BeginTextureMode(signs);
     ClearBackground(rgb(0x101b23));
     const char* names[]={"SOUTH MARKET","TRAM DEPOT","WARD 12","GATE  09   /   ENTRY","NIGHT PHARMACY","HOTEL  LUNA","QUARANTINE","EVACUATION  >>",
        "SAINT ORA  /  HOSPITAL","APARTMENTS  /  C","UNDERGROUND  09","MARKET  /  CLOSED","RECORDS  /  B2","COLD STORE","EXIT   /   09","LAST BUS  /  00:09",
         "EMERGENCY","ISOLATION   >","NURSE STATION","<   WARD  12","BLOCK  C","LIFT OUT OF ORDER","NORTH LINE","PLATFORM   2",
-        "LAST TRAIN  23:10","FRESH PRODUCE","DAIRY","CHECKOUT   03","CENTRAL RECORDS","FILES   A - F","COLD STORAGE","STAND CLEAR"};
-    for(int i=0;i<32;i++){
+        "LAST TRAIN  23:10","FRESH PRODUCE","DAIRY","CHECKOUT   03","CENTRAL RECORDS","FILES   A - F","COLD STORAGE","STAND CLEAR",
+        "PHARMACY","TRIAGE","SURGERY","WARD   21","RADIOLOGY","WARD   23","FLAT   101","FLAT   102",
+        "FLAT   201","FLAT   202","FLAT   203","FLAT   204","STAIRS    /    2F","CANAL SQUARE","GATE   09","STAFF QUARTERS",
+        "RADIO   06","WARD   12","WEST PIER","DUTY FREE","NIGHT SERVICE","DOWN    /    1F","CLINIC","VISITING HOURS"};
+    for(int i=0;i<int(sizeof(names)/sizeof(names[0]));i++){
+        int x=i/32*1024,y=i%32*128;
         C color=i==16 || i==21 || i==31?rgb(0xff5738):i>=17?rgb(0xffedbf):rgb(i==6 || i==5?0xff5839:i==4 || i==7?0x48ffde:0xffbe54);
         float size=std::min(133.f,133*946/f.width(f.display,names[i],133,4));
-        f.text(f.display,names[i],512,128*i-2+(133-size)*.5f,size,color,4,.5f);
-        DrawRectangle(23,128*i+4,978,3,color);
-        DrawRectangle(23,128*i+120,978,3,color);
+        f.text(f.display,names[i],x+512,y-2+(133-size)*.5f,size,color,4,.5f);
+        DrawRectangle(x+23,y+4,978,3,color);
+        DrawRectangle(x+23,y+120,978,3,color);
     }
     EndTextureMode();
     notice=LoadRenderTexture(512,704);
@@ -618,13 +622,15 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv,int
             float f=ease((g.age-.23f)/2.65f);
             visitor.z-=f*5.8f;visitor.x+=sinf(PI*f)*(g.allowed?.57f:-.57f);
             stride=sinf(g.age*8)*sat(f*6);turn=(g.allowed?1:-1)*ease(g.age*1.75f)*180;
+            if(g.recalled)visible=false;
+            else if(g.canRecall())monster=true;
         }else if(g.phase==Phase::Clear)visible=false;
         if(g.danger() || g.incident==Incident::Blocked || g.screen==Screen::Eaten){
             monster=true;visible=true;style=g.intruder;
             visitor={.035f*sinf(t*6),-.145f,-.626f-.63f*sat(g.threat-(g.owns(Alarm)?7:4)+.5f*(g.save.night-1))};turn=stride=0;
         }
     }
-    float power=g.blackout>0?0.f:monster && !cctv?0.f:.986f+.014f*sinf(t*37);
+    float power=g.blackout>0?0.f:monster && !cctv && !g.canRecall()?0.f:.986f+.014f*sinf(t*37);
     float mode=0;
     if(!menu && !cctv && g.active()){
         if(g.scan[Violet]>0 && !g.ready(Violet))mode=1;
@@ -638,7 +644,7 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv,int
         int count=0;
         for(const auto& e:f.enemies){
             if(count==12)break;
-            threats[count++]={e.pos.x,e.pos.z,e.core(),float(e.kind)};
+            threats[count++]={e.pos.x,e.pos.z,e.core()+elevation(f.room,e.pos),float(e.kind)};
         }
         if(count)SetShaderValueV(world,threatLoc,threats,SHADER_UNIFORM_VEC4,count);
         const Agent& agent=view==1?f.partner:static_cast<const Agent&>(f);
@@ -661,6 +667,15 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv,int
         if(menu)outside();
         else if(!cctv)booth(g);
         if(visible && (menu || cctv || g.shutter<.999f))human(visitor,style,stride,turn,monster);
+        if(!menu && !cctv && g.phase==Phase::Leave && g.recalled && g.noise>0){
+            V point=visitor+Y*1.33f;
+            beam({.45f,1.15f,.33f},point,.025f,.025f,glow(0x70edff));
+            for(int i=0;i<29;i++){
+                V dir={cosf(i*2.4f),sinf(i*2.4f),sinf(i*37.f)};
+                beam(point+dir*(.79f-2*g.noise),point+dir*(.95f-2*g.noise),.031f,.022f,glow(0x83ffff));
+            }
+            light(point,3,0x68d5ff);
+        }
     }
     if(passage>0)airlock(g);
     rlEnd();rlDrawRenderBatchActive();

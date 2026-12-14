@@ -23,26 +23,27 @@ constexpr Ground districts[][3]={
     {{-7,-16},{7,-27},{-4,-35}}
 };
 constexpr const char* locations[]={"South market","Tram depot","Ward 12","East Hill","North Pit","Flood line","Ground zero"};
-enum Place {Street, Hospital, Flats, Metro, Shops, Archive, Vault, Places};
-constexpr const char* placeName[]={"Gate 09","Hospital","Apartments","Underpass","Old shops","Archive","Cold store"};
-constexpr Ground entrance[]={{0,0},{-9,-10},{9,-16},{-9,-28},{9,-33},{-7,-34},{7,-34}};
+enum Place {Street, Hospital, Flats, Metro, Shops, Archive, Vault, Canal, Quarters, Places};
+constexpr const char* placeName[]={"Gate 09","Hospital","Apartments","Underpass","Old shops","Archive","Cold store","Canal square","Staff quarters"};
+constexpr Ground entrance[]={{0,0},{-9,-10},{9,-16},{-9,-28},{9,-33},{-7,-34},{7,-34},{0,-37},{0,2}};
 constexpr Ground salvage[]={{-5,-21},{5,-31}};
 constexpr Ground crates[]={{-4,-7},{4,-14},{-3,-25},{5,-34}};
 // Two supply cases followed by four breakable capacitors, in Place order.
 constexpr Ground pickups[Places][6]={
     {salvage[0],salvage[1],crates[0],crates[1],crates[2],crates[3]},
-    {{-8,-13},{7,-32},{5,-6},{-1,-16},{3,-24},{-5,-34}},
+    {{-8,-13},{7,-32},{5,-6},{-1,-16},{3,-24},{-8,-34}},
     {{8,-14},{-7,-32},{-3,-6},{6,-17},{-5,-23},{3,-33}},
     {{-8,-10},{7,-31},{2,-7},{4,-16},{-4,-23},{-2,-33}},
     {{7,-13},{-8,-24},{-4,-6},{4,-15},{-3,-21},{3,-32}},
     {{-8,-13},{6,-29},{4,-7},{-3,-19},{6,-25},{-6,-34}},
-    {{8,-10},{-8,-27},{0,-8},{4,-14},{-3,-24},{2,-33}}
+    {{8,-10},{-8,-27},{0,-8},{4,-14},{-3,-24},{2,-33}},
+    {{-14,-9},{14,-23},{-8,-12},{9,-13},{-11,-25},{11,-6}}
 };
 // Three sequential stops and a deeper rescue location per dispatch district.
 constexpr Ground caseSites[Shops+1][4]={
     {},
-    {{3.4f,-11},{-3.4f,-22},{4,-30},{-3,-27}},
-    {{-5,-10},{4,-20},{0,-31},{4,-27}},
+    {{-15,-13},{-3.4f,-22},{7,-53},{-6,-63}},
+    {{-15,-10},{15,-20},{-6,-53},{6,-63}},
     {{2,-10},{-2,-21},{3,-30},{-3,-27}},
     {{-4,-11},{4,-18},{3,-28},{-4,-26}}
 };
@@ -58,7 +59,7 @@ constexpr int fixtureCount=8;
 constexpr Fixture fixtures[Places][fixtureCount]={
     {},
     // Emergency intake. The two isolation screens have offset openings.
-    {{{-3,-5},2.4f,.65f,1.14f},{{6,-16},.79f,3,1.4f},{{-7,-26},1,3,1.12f},{{2,-34},2,.65f,1.12f},
+    {{{-3,-5},2.4f,.65f,1.14f},{{6,-16},.79f,3,1.4f},{{-7,-26},1,3,1.12f},{{4,-34},2,.65f,1.12f},
      {{-4.3f,-9},5.6f,.16f,2.56f},{{7.7f,-9},2.25f,.16f,2.56f},
      {{-7.6f,-19},2.35f,.16f,2.56f},{{4.55f,-19},5.4f,.16f,2.56f}},
     // Furnished courtyards with a central garden and stair landings.
@@ -74,6 +75,39 @@ constexpr Fixture fixtures[Places][fixtureCount]={
     {{{-4,-6},1.24f,1.24f,3.24f},{{4,-6},1.24f,1.24f,3.24f},{{0,-13},1.24f,1.24f,3.24f},
      {{-6,-17},1.24f,1.24f,3.24f},{{6,-19},1.24f,1.24f,3.24f},{{0,-22},1.24f,1.24f,3.24f},
      {{-5,-30},1.24f,1.24f,3.24f},{{6,-27},1.24f,1.24f,3.24f}}
+};
+constexpr Ground canalGate[]={{0,2},{-17,-6},{17,-7},{-17,-23},{17,-24}};
+constexpr Ground rearGate(Place p){return {p==Metro?5.f:-5.f,-36.6f};}
+constexpr bool multiLevel(Place p){return p==Hospital || p==Flats;}
+inline float elevation(Place place,Ground p){
+    return multiLevel(place)?std::clamp((-38.f-p.z)*.5f,0.f,4.f):0;
+}
+inline bool fragile(Place room,int i){
+    return (room==Hospital && i>=4) || (room==Flats && i<4) ||
+           (room==Metro && i<4) || (room==Shops && i<4);
+}
+enum class Material { Wall, Bed, Desk, Sofa, Cabinet, Counter, Fountain, Garden };
+struct Structure : Fixture { Material type; };
+struct Wing {float side,z;int id;bool upstairs;};
+constexpr Wing wings(Place p,int i){
+    return {i%2?1.f:-1.f,i>=2?(i<4?-53.f:-63.f):p==Hospital?-13.f:i?-20.f:-10.f,i,i>=2};
+}
+const std::vector<Structure>& structures(Place p);
+bool walkable(Place room,Ground p,float pad=.28f);
+Ground slide(Place room,Ground start,Ground end);
+bool clearPath(Place room,Ground from,Ground to,float pad=.25f);
+Ground waypoint(Place room,Ground from,Ground to);
+struct Errand {Place room;Ground point;const char* task;const char* result;};
+constexpr Errand errands[][3]={
+    {{Hospital,{-15,-13},"Collect insulin in Pharmacy","Cold pack sealed. Find the family in 204."},
+     {Flats,{6,-63},"Take insulin to flat 204","Her fever broke. Bring the report to triage."},
+     {Hospital,{15,-13},"File the recovery report","Ward reopened. Infection -8, +$18"}},
+    {{Flats,{-15,-10},"Recover the tenant's key","The key tag reads 201. Someone is still upstairs."},
+     {Flats,{-6,-53},"Check the radio in 201","A voice on channel 6. Meet at the canal."},
+     {Canal,{0,-25},"Meet the missing tenant","Tenant safe. +1 rescue, +$20"}},
+    {{Canal,{-10,-16},"Inspect the damaged relay","The square is dark. Find a fuse at checkout."},
+     {Shops,{-4,-11},"Pick up the spare fuse","Route power through the tram platform."},
+     {Metro,{-3,-21},"Restore the tram circuit","Canal lights restored. +$16 and full arc"}}
 };
 enum class Transit { None, Running, Waiting, Lost, Safe, Decoy };
 constexpr Ground busStop{-2.1f,-32.f};
@@ -114,10 +148,10 @@ struct Input {
     float forward=0,side=0,lookX=0,lookY=0;
     bool sprint=false,fire=false,burst=false,vent=false,interact=false,pressed=false,again=false,dash=false,chain=false,focus=false,finish=false;
     int item=-1,cycle=0;
-    bool contract=false;
+    bool contract=false,track=false;
 };
 enum class Emitter { UV, Frost, Flare };
-constexpr const char* deviceNames[]={"UV","FROST","FLARE"};
+constexpr const char* deviceNames[]={"UV PISTOL","CRYO SHOTGUN","FLARE"};
 struct Ember {
     Ground pos,velocity;
     float y,vy,life;
@@ -169,12 +203,21 @@ struct Field : Agent {
     bool onSite()const{return interiorCase() && room==destination;}
     bool atExit()const{return std::abs(player.x)<=2.25f && player.z>=.9f;}
     Place portal()const;
+    int tracked=0;
+    std::array<int,3> errandsDone{};
+    const Errand* errand()const{return errandsDone[tracked]<3?&errands[tracked][errandsDone[tracked]]:nullptr;}
+    bool nearbyJob()const;
+    Ground routeTo(Place destination,Ground stop)const;
+    void cycleJob();
+    bool offDuty()const{return room==Quarters;}
+    bool radioHeard=false;
+    float sleep=0,coldTime=0;
     int cache()const;
     Ground objective()const;
     std::string action()const;
     std::string interaction()const;
     int finisherTarget()const;
-    bool atObjective()const{return onSite() && (objective()-player).length()<2.45f;}
+    bool atObjective()const{return onSite() && (objective()-player).length()<2.45f && clearPath(room,player,objective(),0);}
     bool stageDone()const{return stage>=(mission==Case::Rescue?1:mission==Case::Missing?2:3);}
     Agent partner;
     bool duo=false,raid=false,nestDue=false;

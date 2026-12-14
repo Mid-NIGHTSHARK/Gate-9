@@ -39,8 +39,12 @@ void Scene::interior(const Game& g){
     float height=flats?14.f:rail?7.7f:room==Shops?6.9f:files?7.f:4.95f;
     box({0,-.12f,-17},28,.22f,44,rgb(flats?0x575248:rail?0x383942:ward?0x859692:0x696863,files || room==Shops?255:253));
     box({0,height+.11f,-17},28,.22f,44,flats?rgb(0x101722):charcoal);
-    for(float z:{-38.55f,4.28f})box({0,height*.5f,z},28,height,.33f,wall);
+    for(float z:{-38.55f,4.28f})if(z>0 || !multiLevel(room))box({0,height*.5f,z},28,height,.33f,wall);
     for(float side:{-1.f,1.f}){
+        if(multiLevel(room)){
+            if(flats)box({side*12.53f,8.65f,-17},.28f,10.7f,43,wall);
+            continue;
+        }
         box({side*12.53f,height*.5f,-17},.28f,height,43,wall);
         box({side*9.98f,.19f,-17},.17f,.34f,43,charcoal);
     }
@@ -143,6 +147,7 @@ void Scene::interior(const Game& g){
         face(p,v(.13f*cosf(a),0,.13f*sinf(a)),v(-.18f*sinf(a),0,.18f*cosf(a)),j%3?ivory:rust);
     }
     for(float z:{4.f,-38.2f}){
+        if(z<0 && multiLevel(room))continue;
         box({0,1.54f,z},4.3f,3.12f,.15f,charcoal);
         for(int s:{-1,1}){
             box({s*.96f,1.52f,z},1.88f,2.94f,.17f,pipe);
@@ -150,7 +155,7 @@ void Scene::interior(const Game& g){
         }
         if(z>0)streetSign({0,3.47f,z-.24f},X*-1,4.69f,14);
     }
-    if(ward)lampCross({0,2,-37.97f},glow(0xff3b32));
+
     if(rail || room==Shops){
         Ground access=entrance[rail?Archive:Vault];
         V p={access.x,.035f,access.z};
@@ -187,29 +192,16 @@ void Scene::wardHall(){
         lampCross({offset-4,3.61f,z+.26f},glow(0xfc493a));
         light({offset-4,3.63f,z+.49f},2.15f,0xff3021);
     }
-    for(float side:{-1.f,1.f}){
-        for(int k=0;k<7;k++){
-            float z=-1.9f-5.51f*k;
-            V base={side*10.93f,0,z};
-            cot(base+Y*.52f);
-            V pole=base+v(-side*.61f,0,.82f);
-            tube(pole,pole+Y*2.33f,.027f,pipe);
-            box(pole+Y*2.31f,.54f,.04f,.04f,pipe);
-            box(pole+v(.161f,2.03f,0),.18f,.43f,.114f,white);
-            tube(pole+v(.16f,1.85f,0),base+Y*.85f,.008f,white);
-            V screen=base+v(0,1.52f,-.92f);
-            box(screen,.8f,.59f,.24f,charcoal);
-            for(int j=0;j<19;j++){
-                float phase=fmodf(j+t*7,19.f);
-                box(screen+v(j*.034f-.32f,phase<4?.154f*sinf(phase*1.8f):.01f,.133f),.032f,.027f,.024f,glow(0x6effa5));
-            }
-            box({side*11.f,3.56f,z-1.64f},2.47f,.07f,.11f,pipe);
-            for(int j=0;j<19;j++){
-                float sway=.11f*sinf(t*1.2f+k+j*.1f);
-                V top={side*(10.09f+.113f*j),3.56f,z-1.64f+.043f*(j%2)};
-                beam(top,top+v(0,-3.24f,sway),.126f,.065f,j%2?scrub:rgb(0x5d9590));
-            }
+    for(float side:{-1.f,1.f})for(int k=0;k<7;k++){
+        float z=-2.f-k*5.4f;
+        if(std::abs(z+13)<2)continue;
+        V screen={side*9.75f,1.71f,z};
+        box(screen,.22f,.65f,1.15f,charcoal);
+        for(int j=0;j<27;j++){
+            float phase=fmodf(j+t*9,27.f);
+            box(screen+v(-.125f*side,phase<5?.196f*sinf(phase*1.4f):.01f,j*.038f-.5f),.022f,.038f,.04f,glow(0x6effa5));
         }
+        box(screen+Y*1.02f,.21f,.081f,1.2f,fluor);
     }
     // Suspended examination light. Its loose swivel shifts with the fan.
     V pivot={-3,3.75f,-4.9f};
@@ -224,7 +216,7 @@ void Scene::wardHall(){
     }
     light(arm-Y*.78f,1.72f,0xbdf2d1);
     streetSign({-3,.55f,-4.32f},X,3.17f,18);
-    streetSign({0,3.46f,-37.99f},X,6.8f,16);
+
 }
 void Scene::planter(V p,float w,float d,float h,int id){
     box(p+Y*(h*.5f),w,h,d,rgb(0x85523b));
@@ -258,7 +250,8 @@ void Scene::courtyard(){
             for(int i=0;i<86;i++)box({side*8.63f,y+.48f,4-i*.5f},.035f,.98f,.038f,charcoal);
         }
         for(int j=0;j<8;j++){
-            V doorAt={side*12.13f,y+1.33f,1.f-5.3f*j};
+            if(!floor && std::abs((1.f-5.3f*j)-(side>0?-20.f:-10.f))<4.4f)continue;
+            V doorAt={side*(floor?12.13f:9.98f),y+1.33f,1.f-5.3f*j};
             box(doorAt,.39f,2.69f,1.68f,charcoal);
             box(doorAt-X*(side*.232f),.14f,2.56f,1.48f,wood);
             box(doorAt+v(-.31f*side,.29f,0),.061f,.176f,.32f,ivory);
@@ -272,7 +265,7 @@ void Scene::courtyard(){
             if(!floor){
                 V mat=doorAt+v(-side*.83f,-1.31f,0);
                 box(mat,1.34f,.049f,1.57f,rgb(0x56231b));
-                for(int k=0;k<4;k++)box(mat+v(-side*.7f,.24f+.47f*k,-1.05f),.87f,.45f,.56f,k%2?wood:brick);
+
             }
         }
     }
@@ -300,7 +293,7 @@ void Scene::courtyard(){
         box(leaf,.115f,.016f,.069f,rgb(i%2?0xb76c25:0x685036));
     }
     streetSign({0,5.36f,-37.95f},X,9,20);
-    streetSign({0,3.35f,-38.f},X,5.4f,21);
+
 }
 void Scene::platform(){
     // Painted platform lip, ribbed brick vault and a train in the east bore.

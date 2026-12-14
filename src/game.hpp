@@ -68,6 +68,12 @@ struct Game {
     void weather(float dt);
     void planCase();
     void travel(Place room);
+    void quarters();
+    void rest(float dt,const Input& input);
+    bool doErrand();
+    bool recalled=false;
+    bool canRecall()const;
+    bool recall();
     bool explore(float dt,const Input& input);
     void equipment(float dt,const Input& input);
     void completeCase();

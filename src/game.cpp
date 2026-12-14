@@ -137,7 +137,7 @@ void Game::decide(bool yes,bool timeout){
         passengerChosen=!timeout && !defended && !hasWork();
         sentCopy=!correct;
     }
-    allowed=yes; speech=0;
+    allowed=yes; speech=0;recalled=false;
     verdict=string(timeout?"Timed out / ":yes?"Admitted / ":"Denied / ")+(v.copy?"Stolen face / ":"")+v.reason()+"   "+(delta>0?"+$":"-$")+std::to_string(std::abs(delta));
     if(disputed() && !timeout){
         verdict=correct?v.name+" cleared for the last bus.  +$16":"The copy got the seat.  -$"+std::to_string(-delta);
@@ -149,6 +149,19 @@ void Game::decide(bool yes,bool timeout){
     if(yes && v.mimic()){
         save.scares++; incident=Incident::Tail; threat=6.4f; intruder=v.style;
     }
+}
+bool Game::canRecall()const{
+    return screen==Screen::Duty && !deployed && phase==Phase::Leave && allowed && !recalled &&
+           incident==Incident::Tail && person().mimic() && age>.19f && age<3.05f &&
+           !closed && shutter<.02f && !blackout;
+}
+bool Game::recall(){
+    if(!canRecall())return false;
+    recalled=true;incident=Incident::Quiet;threat=0;admitted[index]=false;
+    save.welcomed&=~(1<<person().style);infect(-15);
+    if(disputed())sentCopy=passengerChosen=false;
+    verdict="Copy intercepted    /    Fine stands. Breach prevented.";
+    noise=.25f;cue(Zap);cue(Shatter);return true;
 }
 void Game::tick(float dt){
     if(screen!=Screen::Duty || deployed)return;

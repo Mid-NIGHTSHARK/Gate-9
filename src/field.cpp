@@ -120,26 +120,28 @@ void Game::extract(){
     deployed=false;cue(Clank);dispatch();
 }
 void Game::spawn(Ground pos,Kind kind){
-    Enemy e;e.pos=inside(pos);e.kind=kind;
+    Enemy e;e.pos=field.room==Street?inside(pos):pos;e.kind=kind;
     // Keep arrivals out of the scenery. They can break cover as they advance.
     if(field.room!=Street){
         auto clear=[&](Ground p){
+            if(!walkable(field.room,p,.36f))return false;
             if((p-field.player).length()<3 || (field.duo && (p-field.partner.player).length()<3))return false;
             for(int j=0;j<fixtureCount;j++)if(field.fixture(j) && fixtures[field.room][j].contains(p,.55f))return false;
             for(const auto& other:field.enemies)if((other.pos-p).length()<1.4f)return false;
             return true;
         };
         if(!clear(e.pos)){
-            for(int ring=1;ring<=9;ring++){
+            for(int ring=1;ring<=15;ring++){
                 for(int j=0;j<12;j++){
                     float a=j*tau/12;
-                    Ground candidate=inside(pos+Ground{std::sin(a),std::cos(a)}*float(ring));
+                    Ground candidate=pos+Ground{std::sin(a),std::cos(a)}*float(ring);
                     if(clear(candidate)){e.pos=candidate;break;}
                 }
                 if(clear(e.pos))break;
             }
         }
     }
+    if(!walkable(field.room,e.pos))e.pos=field.player;
     e.hp=e.maxHp=kind==Kind::Brute?10:kind==Kind::Siren?4:kind==Kind::Runner?2:3;
     field.enemies.push_back(e);
 }
@@ -213,7 +215,7 @@ void Game::chain(Agent& a){
     int first=-1;
     float best=.78f;
     for(int i=0;i<int(f.enemies.size());i++){
-        if(f.enemies[i].hp<=0)continue;
+        if(f.enemies[i].hp<=0 || !clearPath(f.room,a.player,f.enemies[i].pos,0))continue;
         auto d=f.enemies[i].pos-a.player;
         float score=d.unit().dot(a.ahead());
         if(score>best){first=i;best=score;}
@@ -231,7 +233,7 @@ void Game::chain(Agent& a){
         id=-1;
         for(int j=0;j<int(f.enemies.size());j++){
             float hop=(f.enemies[j].pos-e.pos).length();
-            if(!struck[j] && f.enemies[j].hp>0 && hop<distance){distance=hop;id=j;}
+            if(!struck[j] && f.enemies[j].hp>0 && hop<distance && clearPath(f.room,e.pos,f.enemies[j].pos,0)){distance=hop;id=j;}
         }
     }
 }
@@ -307,7 +309,7 @@ void Game::advanceEnemies(float dt){
                     f.bursts.push_back({e.aim,.18f,0,true});cue(Knock);
                     if(e.choir || e.source){
                         Ground away=(e.pos-target.player).unit();
-                        e.pos=inside(target.player+Ground{-away.z,away.x}*7.f);
+                        e.pos=slide(f.room,target.player,target.player+Ground{-away.z,away.x}*7.f);
                         f.bursts.push_back({e.pos,e.core(),0,true});
                     }
                     e.stagger=.62f;
@@ -323,7 +325,7 @@ void Game::advanceEnemies(float dt){
                 if((a.player-e.pos-path*u).length()<e.radius())hurt(a,16);
             };
             contact(f);if(f.duo)contact(f.partner);
-            e.pos=e.pos+path;decay(e.lunge,dt);
+            e.pos=slide(f.room,e.pos,e.pos+path);decay(e.lunge,dt);
             if(!e.lunge)e.stagger=.45f;
             continue;
         }
@@ -331,8 +333,14 @@ void Game::advanceEnemies(float dt){
         Ground delta=(intercept?f.passenger:target.player)-e.pos;
         e.angle=std::atan2(delta.x,delta.z);
         float distance=delta.length();
+        if(!clearPath(f.room,e.pos,target.player)){
+            auto walk=waypoint(f.room,e.pos,target.player)-e.pos;
+            e.angle=std::atan2(walk.x,walk.z);
+            e.pos=slide(f.room,e.pos,e.pos+walk.unit()*std::min(walk.length(),dt*(runner?4.6f:3.f)));
+            continue;
+        }
         if(!e.attack && distance<(e.source?35.f:siren?16.f:brute?e.radius()-.6f:runner?7.4f:0.f)){
-            e.aim=siren || e.source?target.player:brute?e.pos:inside(e.pos+delta.unit()*(distance+2));
+            e.aim=siren || e.source?target.player:brute?e.pos:slide(f.room,e.pos,e.pos+delta.unit()*(distance+2));
             e.windup=e.warning();cue(Howl);
             continue;
         }
@@ -352,7 +360,7 @@ void Game::advanceEnemies(float dt){
                 Ground d=e.pos-other.pos;
                 if(&other!=&e && d.length()<1.1f)dir=dir+d.unit()*.82f;
             }
-            e.pos=inside(e.pos+dir*((rate+.18f*save.night)*dt));
+            e.pos=slide(f.room,e.pos,e.pos+dir*((rate+.18f*save.night)*dt));
         }else if(!e.attack){
             if(!intercept)hurt(target,14);
             e.attack=1.1f;
@@ -434,7 +442,7 @@ void Game::regroup(){
     auto& f=field;
     if(!f.duo)return;
     auto& a=f.partner;
-    a.player=inside(f.player+Ground{f.player.x>0?-1.3f:1.3f,0});
+    a.player=slide(f.room,f.player,f.player+Ground{f.player.x>0?-1.3f:1.3f,0});
     a.still=0;a.yaw=f.yaw;a.pitch=f.pitch;a.dash=a.arc=a.shot=a.revive=0;
 }
 void Game::assist(float dt){
@@ -460,25 +468,30 @@ void Game::moveAgent(Agent& a,float dt,const Input& in){
         a.drift=a.motion>0?move.unit():a.ahead();
     }
     float dashTime=std::min(dt,a.dash);
-    a.player=inside(a.player+a.drift*(15*dashTime)+move.unit()*(speed*(dt-dashTime)));
+    a.player=slide(f.room,a.player,a.player+a.drift*(15*dashTime)+move.unit()*(speed*(dt-dashTime)));
     if(f.pursuit() || f.transit==Transit::Safe)a.player.z=std::max(-33.5f,a.player.z);
+    if(f.offDuty())return;
     // Slide along low cover. Dash through it to open a new route.
     for(int j=0;j<fixtureCount;j++)if(f.fixture(j)){
         auto obj=fixtures[f.room][j];
-        if(!obj.contains(a.player,.24f))continue;
+        if(!fragile(f.room,j) || !obj.contains(a.player,.24f))continue;
         if(a.dash){shatter(j);continue;}
         Ground d=a.player-obj.p;
         if(obj.w-std::abs(d.x)<obj.d-std::abs(d.z))a.player.x=obj.p.x+std::copysign(obj.w+.24f,d.x);
         else a.player.z=obj.p.z+std::copysign(obj.d+.24f,d.z);
     }
-    for(int j=0;j<4;j++)if(!(f.broken[f.room]&(1<<j)) && (a.player-f.crate(j)).length()<.84f)
-        breakCrate(j);
+    for(int j=0;j<4;j++)if(!(f.broken[f.room]&(1<<j))){
+        Ground d=a.player-f.crate(j);
+        if(d.length()>=.84f)continue;
+        if(a.dash)breakCrate(j);
+        else if(d.length()>.001f)a.player=slide(f.room,a.player,f.crate(j)+d.unit()*.84f);
+    }
     // Keep the camera outside the body of a contact, including on transformation.
     auto separate=[&](Ground p,float radius){
         Ground separation=a.player-p;
         if(separation.length()<radius){
             if(separation.length()<.001f)separation=a.ahead()*-1;
-            a.player=inside(p+separation.unit()*radius);
+            a.player=slide(f.room,a.player,p+separation.unit()*radius);
         }
     };
     if(f.job==Call::Trace && f.mission==Case::Passes && f.room==Street)for(int j=0;j<3;j++)
@@ -493,6 +506,7 @@ void Game::patrol(float dt,const Input& input,const Input& second){
     const Input in=field.health?input:Input{};
     if(!deployed || screen!=Screen::Duty)return;
     auto& f=field;
+    if(f.offDuty()){rest(dt,input);return;}
     // Interact before movement and crowd separation, even during an attack.
     decay(f.doorBuffer,dt);
     if(f.duo && (!f.health || !f.partner.health))f.doorBuffer=0;
@@ -500,6 +514,7 @@ void Game::patrol(float dt,const Input& input,const Input& second){
     if(f.doorBuffer>0 && f.atDoor()){extract();return;}
     weather(dt);
     if(f.finisher>0){decay(f.finisher,dt);dt*=.28f;}
+    f.coldTime=std::max(0.f,f.coldTime-dt);
     f.clock+=dt;decay(f.doorGrace,dt);
     for(auto* t:{&f.pulse,&f.pulseVisual,&f.noteTime})decay(*t,dt);
     for(auto& b:f.bursts)b.age+=dt;
@@ -560,9 +575,9 @@ void Game::patrol(float dt,const Input& input,const Input& second){
         for(int i=0;i<int(f.enemies.size());i++){
             auto& e=f.enemies[i];
             Ground delta=e.pos-f.player;
-            if(e.hp>0 && delta.length()<6.5f){
+            if(e.hp>0 && delta.length()<6.5f && clearPath(f.room,f.player,e.pos,0)){
                 strike(i,2,e.core());e.stagger=.86f;e.windup=e.lunge=0;
-                if(!e.hatch)e.pos=inside(e.pos+delta.unit()*3.8f);
+                if(!e.hatch)e.pos=slide(f.room,e.pos,e.pos+delta.unit()*3.8f);
             }
         }
     }
@@ -579,7 +594,7 @@ void Game::patrol(float dt,const Input& input,const Input& second){
         checkMovement(f);
         if(f.duo)checkMovement(f.partner);
         if(!f.ambushed && (save.night>=4 || f.endless) && (f.still>3.1f || f.dodges>=4)){
-            Ground p=inside(f.player-f.ahead()*5.f+f.right()*4.f);
+            Ground p=f.player-f.ahead()*5.f+f.right()*4.f;
             spawn(p,f.dodges>=4?Kind::Siren:Kind::Runner);
             f.enemies.back().stagger=.85f;f.ambushed=true;f.dodges=0;
             f.say("Flank movement    /    Check radar");cue(Footfall);
@@ -600,8 +615,8 @@ void Game::patrol(float dt,const Input& input,const Input& second){
     advanceEnemies(dt);crossingTick(dt,in);decay(f.dash,dt);if(f.duo)decay(f.partner.dash,dt);
     for(int j=0;j<fixtureCount;j++)if(f.fixture(j)){
         auto obj=fixtures[f.room][j];
-        for(auto& e:f.enemies)if(e.kind!=Kind::Siren && obj.contains(e.pos,.21f)){shatter(j);e.stagger=.47f;}
-        if(f.onSite() && f.escort && obj.contains(f.survivor,.13f))shatter(j);
+        for(auto& e:f.enemies)if(fragile(f.room,j) && e.kind!=Kind::Siren && obj.contains(e.pos,.21f)){shatter(j);e.stagger=.47f;}
+        if(fragile(f.room,j) && f.onSite() && f.escort && obj.contains(f.survivor,.13f))shatter(j);
     }
     if(screen!=Screen::Duty)return;
     if(f.enemies.empty()){f.still=f.partner.still=0;f.zones.clear();}

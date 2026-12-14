@@ -114,7 +114,9 @@ void cityRules(){
     f.player=f.supply(0);g.patrol(.01f,key);
     auto after=f.pack;assert(f.looted[Street]==1);
     g.patrol(.01f,key);assert(f.pack==after);
-    f.player=crates[1];g.patrol(.01f,{});
+    f.player=crates[1]+Ground{0,.7f};g.patrol(.01f,{});
+    assert(!(f.broken[Street]&2));
+    Input smash;smash.dash=true;g.patrol(.01f,smash);
     assert(f.broken[Street]&2);
     for(int side=0;side<=1;side++){
         Place place=side?Shops:Metro,secret=side?Vault:Archive;
@@ -247,7 +249,7 @@ void localPatrol(){
     assert(!f.raid && f.charge==100);
 }
 void fieldLayouts(){
-    for(int i=Hospital;i<Places;i++){
+    for(int i=Hospital;i<=Canal;i++){
         auto check=[&](Ground point){
             for(auto unit:fixtures[i])assert(!unit.w || !unit.contains(point,.64f));
         };
@@ -311,7 +313,80 @@ void devicesAndWaves(){
     for(int i=0;i<365;i++)g.patrol(.01f,{},walk);
     assert(f.zones.size()==1 && (f.zones[0].center-f.player).length()<.01f);
 }
+void neighborhood(){
+    Input use;use.pressed=true;
+    for(auto place:{Hospital,Flats}){
+        Game g;g.sandbox(35);g.deploy();g.travel(place);
+        Field& f=g.field;
+        auto walk=[&](Ground to){
+            int steps=0;
+            while((f.player-to).length()>.48f && steps++<1200){
+                Ground dir=waypoint(place,f.player,to)-f.player;
+                Input in;in.forward=1;
+                in.lookX=std::atan2(dir.x,-dir.z)-f.yaw;
+                for(int j=0;j<fixtureCount;j++)if(f.fixture(j) && fragile(place,j) &&
+                    fixtures[place][j].contains(f.player+dir.unit()*.61f,.26f))in.dash=true;
+                g.patrol(.033f,in);
+                g.sounds.clear();
+                assert(walkable(place,f.player,.21f));
+            }
+            if((f.player-to).length()>.49f)
+                std::cerr<<"Route stalled in "<<place<<" at "<<f.player.x<<","<<f.player.z<<" heading to "<<to.x<<","<<to.z<<"\n";
+            assert((f.player-to).length()<=.49f);
+        };
+        for(int i=0;i<6;i++){
+            auto w=wings(place,i);
+            walk({w.side*(i<2?15.f:6.f),w.z});
+            assert(elevation(place,f.player)==(i<2?0.f:4.f));
+            if(place==Flats)walk({w.side*(i<2?18.f:11.f),w.z-1});
+        }
+        walk({0,-42});assert(elevation(place,f.player)>1.7f && elevation(place,f.player)<2.3f);
+        walk({0,2});assert(f.atExit());
+        for(int j=0;j<fixtureCount;j++)if(!fragile(place,j) && fixtures[place][j].w){
+            g.shatter(j);assert(f.fixture(j));
+        }
+        g.begin({51,2});g.deploy();g.assign(Call::Trace);
+        f.destination=place;f.mission=Case::Rescue;f.sites[0]=caseSites[place][3];
+        for(int k=0;k<4800 && g.deployed;k++){g.patrol(.033f,pilot(f));g.sounds.clear();}
+        assert(!g.deployed && g.save.rescued==1 && f.room==Street);
+    }
+    Game g;g.sandbox(17);g.deploy();auto& f=g.field;
+    f.player=entrance[Canal];g.patrol(.03f,use);
+    for(int i=Hospital;i<=Shops;i++){
+        assert(f.room==Canal);
+        f.player=canalGate[i];g.patrol(.02f,use);assert(f.room==i && walkable(f.room,f.player));
+        f.player=rearGate(f.room);g.patrol(.02f,use);
+    }
+    Ground here=f.player;
+    g.travel(Canal);g.travel(Vault);
+    assert(f.room==Canal && (f.player-here).length()==0);
+    int before=g.save.cash;
+    for(int i=0;i<3;i++)for(int j=0;j<3;j++){
+        auto stop=errands[i][j];
+        assert(walkable(stop.room,stop.point));
+        g.travel(stop.room);f.player=stop.point;
+        assert(f.nearbyJob());g.patrol(.01f,use);
+        assert(f.errandsDone[i]==j+1);
+    }
+    assert(!f.coldTime);
+    assert(!f.errand() && g.save.cash==before+64 && g.save.rescued==1);
+    g.begin({21,2});g.screen=Screen::Shop;g.quarters();
+    assert(f.offDuty() && f.sleep==0);
+    f.player={2,-4};g.patrol(.01f,use);g.patrol(.01f,use);
+    assert(g.save.cash==25 && f.radioHeard);
+    f.player={0,2};g.patrol(.01f,use);assert(g.screen==Screen::Shop);
+    g.quarters();f.player={-1,-3};g.patrol(.01f,use);g.patrol(1.7f,{});
+    assert(f.sleep>1.65f);
+    for(auto fault:{Fault::Clear,Fault::Cargo,Fault::Cold}){
+        g.begin({22,2});g.line[0].fault=fault;g.decide(true);g.tick(.6f);
+        auto cash=g.save.cash;
+        assert(g.recall()==(fault==Fault::Cold));
+        assert(!g.recall() && g.save.cash==cash && g.incident==Incident::Quiet);
+        assert(g.admitted[0]==(fault!=Fault::Cold));
+    }
+}
 int main(){
+    neighborhood();
     fieldLayouts();devicesAndWaves();
     localPatrol();
     lastBus();combat();cityRules();

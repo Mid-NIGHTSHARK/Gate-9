@@ -104,8 +104,8 @@ void App::journal(){
             bold("FREE PATROL",282,326,30,amber);
             bold("T    Take a city call from the street",282,392,26,paper);
             bold("F    Request a wave defense",282,441,26,paper);
-            bold("G    Cycle UV, Frost and Flare",282,490,26,paper);
-            bold("Use Flare on a frozen copy to shatter the group.",282,539,24,sea);
+            bold("G    UV pistol, cryo shotgun, flare",282,490,26,paper);
+            bold("N    Map and neighborhood jobs     Y    Track next",282,539,24,sea);
             bold("Indoor supplies attract hunters. Escape or fight.",282,588,24,coral);
         }else for(int i=0;i<nights;i++){
             float y=326+45*i;bool found=g.save.clues&(1<<i);
@@ -122,7 +122,7 @@ void App::journal(){
         mono("V   Finish weak foe",1035,554,20,muted);
         mono("E   Loot blue cases",1035,590,20,muted);
         bold("City entrances    /    Hospital and underground on the left. Apartments and shops on the right.",282,665,22,paper);
-        mono("Search the far corners below the tracks and beyond the shops for tapes.",282,704,19,muted);
+        mono("N opens the district map. Y switches neighborhood jobs. Rear exits lead to Canal Square.",282,704,19,muted);
     }
     if(button({282,763,320,61},"Back",true))notebook=false;
 }
@@ -146,11 +146,11 @@ void App::shop(){
             Save next=g.save;next.night++;store(next);
         }
     }
-    int n=g.save.night+1;
+
     if(button({280,755,352,67},training?"Headquarters":"Training   +"+num(g.save.points)))training=!training;
     mono(training?"I unlocks II":"Gear lasts this run",802,774,21,muted,.5);
-    if(button({969,755,351,67},"Start night "+two(n),true)||IsKeyPressed(KEY_ENTER)){
-        Save next=g.save;next.night++;begin(next);briefing=!test;
+    if(button({969,755,351,67},"Staff quarters",true)||IsKeyPressed(KEY_ENTER)){
+        g.quarters();training=false;crossing=test?0:doorTime;cam={};
     }
 }
 void App::ending(){
@@ -391,6 +391,17 @@ void App::equipment(){
 }
 void App::hud(){
     toolbar();
+    if(g.canRecall()){
+        float u=ease((g.age-.23f)/2.65f);
+        P target=project({-.09f+.57f*sinf(PI*u),1.34f,-.61f-5.8f*u});
+        float radius=std::clamp(177.f/(cam.position.z+.61f+5.8f*u),38.f,83.f);
+        DrawRing(target,radius,radius+3,0,360,52,coral);
+        rect(target.x-77,target.y-radius-21,154,7,ink);
+        rect(target.x-77,target.y-radius-21,154*sat((3.05f-g.age)/2.86f),7,coral);
+        if((click && CheckCollisionPointCircle(mouse,target,radius)) || IsKeyPressed(KEY_F)){
+            g.recall();click=false;
+        }
+    }
     if(!paused && !manual && !g.danger() && !g.closed){
         rect(1291,696,285,45,alpha(ink,.87f));
         bold("[B]  Walk cabin",1315,704,24,paper);
@@ -475,6 +486,7 @@ void App::hud(){
         hint="PRESS SPACE NOW     /     Seal the window";accent=coral;
     }else if(g.incident==Incident::Blocked){hint="IMPACT    /    Keep shutter closed until clear";accent=coral;}
     else if(g.closed && g.incident==Incident::Tail){hint="MOVEMENT    /    Keep shutter closed";accent=coral;}
+    else if(g.canRecall()){hint="MIMIC    /    Click the moving ring or press F to fire through the glass";accent=coral;}
     else if(g.warning()){hint="CCTV    /    Movement detected. Close the shutter with SPACE.";accent=coral;}
     else if(g.closed){hint="ALL CLEAR    /    Press SPACE to open the shutter";accent=sea;}
     else if(g.phase==Phase::Leave){hint=g.verdict;accent=hint.find("-$")==string::npos?sea:coral;}
@@ -529,6 +541,23 @@ void App::radioCall(){
 
 }
 void App::fieldHud(){
+    if(g.field.offDuty()){
+        auto& f=g.field;
+        rect(37,38,394,87,alpha(ink,.87f));mono("STAFF QUARTERS    /    06:10",59,51,21,amber);
+        bold("Night "+two(g.save.night)+" complete",59,79,27,paper);
+        string hint="WASD   Walk to bed    /    Radio by the window";
+        if(f.atExit())hint="[E]    Return to headquarters";
+        if((f.player-Ground{2.2f,-5}).length()<2.1f)hint=f.radioHeard?"[E]    Replay message":"[E]    Log night report    +$5";
+        if((f.player-Ground{-2.49f,-3.7f}).length()<2.55f)hint="[E]    Sleep until night "+two(g.save.night+1);
+        rect(368,776,864,66,alpha(ink,.86f));bold(hint,800,793,26,paper,.5f);
+        if(f.noteTime>0){rect(264,650,1072,61,alpha(ink,.86f));bold(f.note,800,665,24,amber,.5f);}
+        if(f.sleep>0){
+            float h=450*ease(f.sleep/.84f);
+            rect(0,0,1600,h,BLACK);rect(0,900-h,1600,h,BLACK);
+            if(f.sleep>.84f)mono("18:00    /    NIGHT "+two(g.save.night+1),800,435,28,amber,.5);
+        }
+        return;
+    }
     auto& f=g.field;
     bool trace=f.job==Call::Trace;
     int target=f.nearest();
@@ -541,7 +570,7 @@ void App::fieldHud(){
     auto tag=[&](Ground p,float h,C color,const string& name){
         Ground delta=p-f.player;
         float facing=f.ahead().dot(delta);
-        P q=facing>.2f?project({p.x,h,p.z}):P{};
+        P q=facing>.2f?project({p.x,h+elevation(f.room,p),p.z}):P{};
         if(facing<.2f || q.x<120 || q.x>1480){q.x=f.right().dot(delta)<0?112:1488;q.y=430;}
         q.y=std::clamp(q.y,151.f,691.f);
         string s=name+"  "+num(int(delta.length()+.5f))+"m";
@@ -551,12 +580,23 @@ void App::fieldHud(){
         DrawTriangle({q.x-6,q.y+19},{q.x,q.y+26},{q.x+6,q.y+19},color);
     };
     if(f.interiorCase() && f.enemies.empty() && !f.atObjective() && (f.portal()==f.room || (f.onSite() && !f.stageDone())))
-        tag(f.objective(),2.35f,amber,f.room==Street?placeName[f.destination]:f.stageDone() || !f.onSite()?"EXIT":"SITE");
+        tag(waypoint(f.room,f.player,f.objective()),1.82f,amber,!f.onSite()?placeName[f.destination]:f.stageDone()?"EXIT":"SITE");
     else if(!f.endless && !f.atDoor() && !f.interiorCase() && f.portal()==f.room)
-        tag(door,3.48f,sea,f.room==Street?"BOOTH":"EXIT");
+        tag(door,3.48f,sea,f.room==Street?"BOOTH":f.room==Canal?"GATE 09":"EXIT");
+    if(!f.endless && f.finished && f.errand() && !f.raid){
+        auto job=*f.errand();Ground p=f.routeTo(job.room,job.point);
+        rect(36,207,455,69,alpha(ink,.85f));
+        mono("[Y]  "+string(placeName[job.room])+"    "+num(f.errandsDone[f.tracked]+1)+"/3",58,213,19,sea);
+        bold(job.task,58,237,22,paper);
+        if(!f.nearbyJob() && f.portal()==f.room)tag(p,1.51f,sea,"JOB");
+    }
+    if(f.coldTime>0){
+        rect(36,279,455,40,alpha(ink,.88f));
+        mono("COLD DELIVERY   +$10    "+num(int(ceilf(f.coldTime)))+"s",57,286,20,amber);
+    }
     if(f.atDoor()){
-        rect(36,196,232,46,alpha(ink,.86f));
-        bold("[E]  Enter booth",61,206,23,sea);
+        rect(36,326,232,46,alpha(ink,.86f));
+        bold("[E]  Enter booth",61,336,23,sea);
     }
     if(target>=0 && f.enemies.empty() && f.scanning<0)tag(f.sites[target],2.28f,amber,"#"+g.line[target].code);
     if(f.room==Street && f.medkit && f.health<=60 && !f.atKit())tag(supplies,1.4f,sea,"MED");
@@ -580,7 +620,7 @@ void App::fieldHud(){
         if(e.hatch){tag(e.pos,2.57f,amber,"NEST  "+num(int(ceilf(e.hatch)))+"s");continue;}
         if(e.shadow)tag(e.pos,3.12f,tint(e),e.frozen?"FROZEN":"COPY");
         if(e.boss() || f.ahead().dot(delta)<.15f || (!e.shadow && e.kind==Kind::Walker && e.hp==e.maxHp))continue;
-        P q=project({e.pos.x,e.core()+.97f*e.scale(),e.pos.z});
+        P q=project({e.pos.x,e.core()+elevation(f.room,e.pos)+.97f*e.scale(),e.pos.z});
         if(q.x<0 || q.x>1600 || q.y<93 || q.y>800)continue;
         C color=tint(e);
         rect(q.x-32,q.y,64,5,ink);rect(q.x-32,q.y,64.f*e.hp/e.maxHp,5,color);
@@ -602,7 +642,12 @@ void App::fieldHud(){
     };
     if(f.guarding())ping(f.passenger,amber,7);
     if(!f.endless)ping(door,sea,5);
-    if(f.room==Street && !f.endless)for(int i=Hospital;i<=Shops;i++)ping(entrance[i],muted,3);
+    if(f.room==Street && !f.endless){
+        for(int i=Hospital;i<=Shops;i++)ping(entrance[i],muted,3);
+        ping(entrance[Canal],sea,5);
+    }
+    if(f.room==Canal)for(int i=Street;i<=Shops;i++)ping(canalGate[i],sea,4);
+    if(f.room>=Hospital && f.room<=Shops)ping(rearGate(f.room),sea,4);
     for(int j=0;j<2;j++)if(!(f.looted[f.room]&(1<<j)))ping(f.supply(j),rgb(0x4daaff),4);
     if(f.interiorCase())ping(f.objective(),amber,6);
     if(f.onSite() && f.escort)ping(f.survivor,sea,5);
@@ -616,7 +661,7 @@ void App::fieldHud(){
     if(f.guarding())task="Protect "+g.line[0].name;
     else if(f.interiorCase())task=f.action();
     else if(f.raid)task="Ambush    /    "+num(f.enemies.size())+" left";
-    else if(f.finished)task=f.job==Call::Patrol?"Street patrol":"Sector clear";
+    else if(f.finished)task=f.room!=Street?(multiLevel(f.room)?(f.player.z<-46?"Second floor":f.player.z<-38?"Stairwell":"Ground floor"):"Exploring"):f.job==Call::Patrol?"Street patrol":"Sector clear";
     else if(f.delay>0)task="Wave "+num(f.wave+1)+" in "+num(int(ceilf(f.delay)))+"s";
     else if(f.wave || f.rounds)task="Wave "+num(f.wave)+(f.endless?"":" / "+num(f.rounds))+"     Hostiles  "+num(f.enemies.size());
     else if(!f.enemies.empty())task="Contain the outbreak";
@@ -688,7 +733,8 @@ void App::fieldHud(){
     else if(f.atKit())hint="[E]  Use medical cache";
     else if(f.interiorCase() && f.enemies.empty())hint=f.action()+(f.onSite() && !f.stageDone()?"    /    Hold E at the marker":"    /    E at the door");
     else if(f.raid)hint="Escape to the exit or clear the room for a bonus";
-    else if(f.finished && f.room!=Street)hint="Search blue cases    /    Return to exit";
+    else if(f.finished && f.room==Canal)hint="Side doors lead to all four districts    /    Y   Cycle jobs";
+    else if(f.finished && f.room!=Street)hint="Rear exit to canal    /    Y   Cycle jobs    /    N   Map";
     else if(f.finished && g.freeMode)hint="[T]   Dispatch      [F]   Waves      [E]   Interact";
     else if(f.finished)hint=f.atDoor()?(g.defended?"[F]  Extra waves":g.disputed()?"[E]  Check ticket    [F]  Skip escort and fight":"[F]  Start defense early"):"Return to the green door";
     else if(target>=0 && (f.sites[target]-f.player).length()<2.6f)hint="Hold [E]  Scan resident";
@@ -711,16 +757,92 @@ void App::fieldHud(){
     mono("[1] Med "+num(f.pack[Med])+"   [2] Nova "+num(f.pack[Nova])+"   [3] Dome "+num(f.pack[Shield])+"   [TAB] Pack",800,842,18,paper,.5);
     string abilities=f.focus?"OVERDRIVE  "+num(int(ceilf(f.focus)))+"s":g.trained(Lens)?"[X] Overdrive":"R Refill   H Guide";
     if(f.dome)abilities+=(f.domePos-f.player).length()<3.5f?"    SHIELDED":"    OUTSIDE DOME";
-    mono("[G] Cycle    "+abilities,800,757,18,sea,.5);
+    mono("[N] Map   [G] Cycle   "+abilities,800,757,18,sea,.5);
     if(f.finisher){
         float h=54*sinf(f.finisher*PI/.53f);
         rect(0,0,1600,h,BLACK);rect(0,900-h,1600,h,BLACK);
     }
     rect(1202,777,370,98,alpha(ink,.62f));
     mono("ARC   "+num(f.charge)+"%",1220,797,21,ice);
-    bold(string(deviceNames[int(f.device)])+"  "+two(f.cells),1556,784,34,paper,1);
+    bold(string(deviceNames[int(f.device)])+"  "+two(f.cells),1556,789,24,paper,1);
     for(int j=0;j<16;j++)rect(1220+21*j,831,17,8,j<f.cells?ice:alpha(muted,.26f));
     rect(1220,854,332,5,alpha(muted,.33f));
     rect(1220,854,3.32f*f.charge,5,ice);
+}
+}
+
+namespace gate {
+void App::floorPlan(){
+    auto& f=g.field;
+    if(IsKeyPressed(KEY_Y))f.cycleJob();
+    rect(0,0,1600,900,rgb(0x051115,236));
+    rect(108,64,5,771,amber);
+    mono("GATE 09    /    MUNICIPAL SURVEY",149,69,20,amber,0,2);
+    head(placeName[f.room],146,97,71,paper);
+    bool high=multiLevel(f.room);
+    float scale=high?8.83f:13.15f;
+    auto pos=[&](Ground p){return P{488+p.x*scale,775+p.z*scale};};
+    auto room=[&](float x,float z,float w,float d,C col){
+        auto p=pos({x-w/2,z-d/2});rect(p.x,p.y,w*scale,d*scale,col);
+    };
+    auto mark=[&](Ground p,const string& name,C color){
+        auto q=pos(p);DrawCircleV(q,5,color);
+        if(!name.empty())mono(name,q.x,q.y-23,16,color,.5);
+    };
+    auto grid=rgb(0x20383e);
+    room(0,f.room==Canal?-13:-17,f.room==Canal?36:20,f.room==Canal?34:42,grid);
+    if(high){
+        room(0,-42,4,8,grid);room(0,-57,28,22,grid);
+        for(int j=0;j<2;j++){
+            auto w=wings(f.room,j);room(15*w.side,w.z,10,10,grid);
+        }
+        mono("STAIRS",542,pos({0,-42}).y-9,17,amber);
+        mono("2F",292,230,22,sea);mono("1F",292,481,22,sea);
+    }
+    for(auto s:structures(f.room))room(s.p.x,s.p.z,2*s.w,2*s.d,s.type==Material::Wall?paper:rgb(0x456067));
+    for(int j=0;j<fixtureCount;j++)if(f.fixture(j)){
+        auto s=fixtures[f.room][j];room(s.p.x,s.p.z,2*s.w,2*s.d,fragile(f.room,j)?rgb(0x966741):rgb(0x627477));
+    }
+    if(high)for(int j=0;j<6;j++){
+        const char* ward[]={"Pharmacy","Triage","Surgery","Ward 21","Radiology","Ward 23"};
+        auto w=wings(f.room,j);
+        auto p=pos({w.side*(j<2?15.f:8.f),w.z});
+        mono(f.room==Hospital?ward[j]:num(j<2?101+j:199+j),p.x,p.y-21,15,paper,.5);
+    }
+    if(!f.endless){
+        if(f.room==Street){
+            for(int i=Hospital;i<=Shops;i++)mark(entrance[i],placeName[i],sea);
+            mark(entrance[Canal],"Canal",sea);
+        }
+        if(f.room==Canal)for(int i=1;i<=Shops;i++)mark(canalGate[i],placeName[i],sea);
+        if(f.room>=Hospital && f.room<=Shops)mark(rearGate(f.room),"Canal",sea);
+        mark(door,f.room==Street?"Booth":f.room==Canal?"Gate 09":"Exit",sea);
+        if(f.errand() && f.errand()->room==f.room)mark(f.errand()->point,"",amber);
+        if(f.interiorCase())mark(f.objective(),"",amber);
+    }
+    for(int j=0;j<2;j++)if(!(f.looted[f.room]&(1<<j)))mark(f.supply(j),"",rgb(0x53a4ff));
+    auto agent=[&](const Agent& a,C color){
+        auto q=pos(a.player);
+        DrawCircleV(q,8,color);
+        line(q.x,q.y,q.x+a.ahead().x*20,q.y+a.ahead().z*20,4,color);
+    };
+    if(f.duo)agent(f.partner,coral);
+    agent(f,WHITE);
+    mono("NEIGHBORHOOD CALLS",860,151,23,amber,0,2);
+    const char* names[]={"Cold chain","The spare key","Lights on the water"};
+    for(int i=0;i<3;i++){
+        int n=f.errandsDone[i];float y=210+119*i;
+        auto color=n==3?muted:i==f.tracked?amber:paper;
+        rect(860,y,595,104,rgb(0x12282e));rect(860,y,4,104,color);
+        bold(names[i],886,y+12,27,color);mono(n==3?"CLOSED":num(n+1)+" / 3",1423,y+17,20,color,1);
+        if(n<3){
+            auto task=errands[i][n];
+            mono(string(placeName[task.room])+"  /  "+task.task,886,y+59,19,paper);
+        }else mono(errands[i][2].result,886,y+59,18,muted);
+    }
+    bold("Canal Square links all four districts.",860,589,25,paper);
+    mono("Use the rear doors or the north end of Gate 09.",860,632,20,muted);
+    mono("Blue   Supplies       Amber   Objective",860,670,19,muted);
+    mono("N   Close map          Y   Change tracked call",860,772,21,sea);
 }
 }

@@ -43,11 +43,17 @@ string Game::outcomeStory()const{
 }
 Place Field::portal()const{
     if(endless || (!finished && !interiorCase()))return room;
+    if(room==Canal){
+        for(int j=Street;j<=Shops;j++)if((player-canalGate[j]).length()<2.f)return Place(j);
+        return room;
+    }
     if(room!=Street){
+        if(room<=Shops && (player-rearGate(room)).length()<1.85f)return Canal;
         if(atExit())return room==Archive?Metro:room==Vault?Shops:Street;
         if(room==Metro && (entrance[Archive]-player).length()<2)return Archive;
         if(room==Shops && (entrance[Vault]-player).length()<2)return Vault;
-    }else for(int i=Hospital;i<=Shops;i++)if((player-entrance[i]).length()<2.3f)return Place(i);
+    }else if((player-entrance[Canal]).length()<2)return Canal;
+    else for(int i=Hospital;i<=Shops;i++)if((player-entrance[i]).length()<2.3f)return Place(i);
     return room;
 }
 int Field::cache()const{
@@ -55,13 +61,13 @@ int Field::cache()const{
     return -1;
 }
 Ground Field::objective()const{
-    if(!onSite())return room==Street && interiorCase()?entrance[destination]:door;
+    if(!onSite())return interiorCase()?routeTo(destination,door):door;
     if(stageDone())return door;
     return sites[stage];
 }
 string Field::action()const{
     if(!interiorCase())return "";
-    if(!onSite())return room==Street?std::string("Enter ")+placeName[destination]:"Return to street";
+    if(!onSite())return std::string("Go to ")+placeName[destination];
     if(stageDone())return !enemies.empty()?"Clear the area":escort?"Escort to exit":"Exit to street";
     switch(mission){
         case Case::Missing:return stage==0?"Search the bag":"Find survivor";
@@ -73,6 +79,7 @@ string Field::action()const{
 string Field::interaction()const{
     if(portal()!=room)return std::string("[E]  ")+placeName[portal()];
     if(atObjective() && !stageDone())return "Hold [E]  "+action();
+    if(nearbyJob())return std::string("[E]  ")+errand()->task;
     if(cache()>=0)return "[E]  Search supply case";
     return "";
 }
@@ -113,12 +120,14 @@ void Game::completeCase(){
 void Game::travel(Place next){
     auto& f=field;
     Place old=f.room;
+    if(next==old || next>=Quarters || old>=Quarters)return;
+    if((next==Canal && old>Shops) || (old==Canal && next>Shops))return;
     if(f.raid){
         f.enemies.clear();f.raid=false;
         f.say("Lost them in the stairwell");
     }
     if(f.onSite()){
-        if(f.stageDone() && f.enemies.empty() && next==Street){
+        if(f.stageDone() && f.enemies.empty() && (next==Street || next==Canal)){
             if(f.escort && (f.survivor-f.player).length()>2.9f){f.say("Wait here for your survivor",1);return;}
             completeCase();
         }
@@ -131,10 +140,19 @@ void Game::travel(Place next){
     f.player=back?entrance[old]:Ground{0,.2f};
     if(back)f.player.x*=.65f;
     f.yaw=back?(next==Street?3.14159f:0):0;f.pitch=-.06f;
+    if(next==Canal){
+        f.player=canalGate[old];
+        f.player.x*=.82f;
+        if(old==Street)f.player.z=-.8f;
+        f.yaw=old==Street?0:canalGate[old].x<0?1.5708f:-1.5708f;
+    }else if(old==Canal){
+        f.player=next==Street?Ground{0,-34}:rearGate(next)+Ground{0,2.65f};
+        f.yaw=3.14159f;
+    }
     regroup();
     f.scanning=-1;f.progress=f.shot=f.arc=f.dash=f.dome=f.nova=f.pulseVisual=f.doorBuffer=f.finisher=0;
     f.bursts.clear();f.doorGrace=.7f;f.still=0;cue(Clank);
-    if(next>=Archive){
+    if(next==Archive || next==Vault){
         int bit=1<<(next-Archive);
         if(!(save.secrets&bit)){
             save.secrets|=bit;awards|=Explorer;cue(Phone);
@@ -145,10 +163,14 @@ void Game::travel(Place next){
 bool Game::explore(float dt,const Input& in){
     auto& f=field;
     if(f.onSite() && f.escort){
-        Ground delta=f.player-f.survivor;
-        if(delta.length()>1.4f)f.survivor=f.survivor+delta.unit()*std::min(delta.length()-1.4f,dt*4.2f);
+        auto next=waypoint(f.room,f.survivor,f.player);
+        Ground delta=next-f.survivor;
+        if((f.player-f.survivor).length()>1.4f)
+            f.survivor=slide(f.room,f.survivor,f.survivor+delta.unit()*std::min(delta.length(),dt*4.8f));
     }
     if(in.pressed && f.portal()!=f.room){travel(f.portal());return true;}
+    if(in.track && !f.endless)f.cycleJob();
+    if(in.pressed && !f.atObjective() && doErrand())return true;
     if(in.pressed && f.cache()>=0 && !f.atObjective()){
         int id=f.cache(),item=(save.seed+save.night+f.room*2+id)%Items;
         if(f.pack[item]>=5){f.say("Pack full    /    "+string(itemName[item]));return false;}
@@ -208,13 +230,13 @@ bool Game::explore(float dt,const Input& in){
 int Field::finisherTarget()const{
     for(int i=0;i<int(enemies.size());i++){
         auto& e=enemies[i];Ground d=e.pos-player;
-        if(e.hp>0 && e.hp<=2 && d.length()<3.3f && d.unit().dot(ahead())>.55f)return i;
+        if(e.hp>0 && e.hp<=2 && clearPath(room,player,e.pos,0) && d.length()<3.3f && d.unit().dot(ahead())>.55f)return i;
     }
     return -1;
 }
 void Game::shatter(int i){
     auto& f=field;
-    if(!f.fixture(i))return;
+    if(!f.fixture(i) || !fragile(f.room,i))return;
     f.broken[f.room]|=16<<i;
     auto obj=fixtures[f.room][i];
     for(int k=-1;k<=1;k++)
@@ -230,7 +252,7 @@ void Game::breakCrate(int i){
     f.say("Capacitor shattered    /    +15 arc",1.1f);
     for(int j=0;j<int(f.enemies.size());j++){
         auto& e=f.enemies[j];
-        if(e.hp>0 && (e.pos-f.crate(i)).length()<4.2f)strike(j,4,e.core());
+        if(e.hp>0 && (e.pos-f.crate(i)).length()<4.2f && clearPath(f.room,e.pos,f.crate(i),0))strike(j,4,e.core());
     }
 }
 void Game::equipment(float dt,const Input& in){
@@ -251,10 +273,10 @@ void Game::equipment(float dt,const Input& in){
             if(i==Med){f.health=std::min(100,f.health+(trained(Surgeon)?100:42));cue(Safe);}
             if(i==Shield){f.dome=trained(Barrier)?8:5;f.domePos=f.player;cue(Sweep);}
             if(i==Nova){
-                f.nova=.62f;f.novaPos=f.player+f.ahead()*4.5f;cue(Thunder);
+                f.nova=.62f;f.novaPos=slide(f.room,f.player,f.player+f.ahead()*4.5f);cue(Thunder);
                 for(int j=0;j<int(f.enemies.size());j++){
                     auto& e=f.enemies[j];
-                    if(e.hp>0 && (e.pos-f.novaPos).length()<6){
+                    if(e.hp>0 && (e.pos-f.novaPos).length()<6 && clearPath(f.room,e.pos,f.novaPos,0)){
                         strike(j,6,e.core());e.stagger=1;e.windup=e.lunge=0;
                     }
                 }
