@@ -18,6 +18,12 @@ target_compile_features(gate9_rules PUBLIC cxx_std_17)
 
 add_executable(gate9 src/main.cpp src/scene.cpp src/ui.cpp src/city.cpp src/interiors.cpp)
 target_link_libraries(gate9 PRIVATE gate9_rules raylib)
+add_custom_command(TARGET gate9 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/licenses/TransitMono-OFL.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/licenses/TransitSans-OFL.txt"
+        "$<TARGET_FILE_DIR:gate9>"
+    VERBATIM)
 # Keep the launcher path identical for single- and multi-configuration generators.
 set_target_properties(gate9 PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")
 if(MSVC)

@@ -58,13 +58,15 @@ inline void oval(V p,V s,C c,int rings=7,int sides=12){
 }
 struct Fonts {
     Font mono{},display{},bold{};
-    float displayScale=1,boldScale=1;
+    float displayScale=1;
     float scale(Font f) const {
         if(f.texture.id==display.texture.id)return displayScale;
-        if(f.texture.id==bold.texture.id)return boldScale;
         return 1;
     }
-    Font get(const char* a,const char* b,int size);
+    bool legible()const{
+        float w=width(bold,"INTERCOM",23,1);
+        return w>=78 && w<=120 && mono.texture.id!=display.texture.id && bold.texture.id!=display.texture.id;
+    }
     void load();
     void close();
     float width(Font f,const string& s,float h,float kern=0) const {return scale(f)*MeasureTextEx(f,s.c_str(),h,kern).x;}
@@ -79,7 +81,7 @@ struct Halo{V p;float size;C color;};
 struct Scene {
     Shader world{},post{};
     Texture noiseTex{};
-    RenderTexture plate{},frame{},feed{},signs{};
+    RenderTexture photo{},plate{},frame{},feed{},signs{};
     std::vector<Halo> halos;
     Camera cam{};
     int eyeLoc,subLoc,stateLoc,clockLoc,threatLoc,fxLoc,climateLoc;
@@ -88,6 +90,8 @@ struct Scene {
     V visitor{};
     void load(Fonts& fonts);
     void close();
+    int photoStyle=-1;
+    void photograph(int style);
     void draw(const Game& g,float clock,Camera camera,bool menu,bool cctv=false);
     void composite(R dest,float glitch);
     void tunnel();

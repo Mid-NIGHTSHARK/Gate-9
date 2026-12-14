@@ -21,6 +21,7 @@ void until(Game& g, Phase p){
 }
 void advance(Game& g,float seconds){for(int i=0;i<int(seconds*100);i++)g.tick(.01f);}
 bool valid(const Visitor& v){
+    if(v.dispute())return v.answer(true)==v.punches;
     return v.claim==v.route && v.spoken==v.code && v.fault!=Fault::Cargo && v.fault!=Fault::Ink && v.temp>=360 && v.temp<=380 && v.bpm>0;
 }
 void combat(){
@@ -147,8 +148,44 @@ void cityRules(){
     }
     assert(f.wavesCleared==8 && f.endless && !f.finished && g.deployed && (g.awards&Veteran));
 }
+void lastBus(){
+    bool saw[2]={};
+    for(unsigned seed=1;seed<=40;seed++){
+        Game g;g.begin({seed});until(g,Phase::Inspect);
+        auto& v=g.person();assert(g.splitFeed());
+        bool front=v.punches==v.answer(true);
+        saw[front]=true;
+        assert(front!=bool(v.punches==v.answer(false)));
+        Game wrong=g;
+        wrong.decide(!front);assert(wrong.sentCopy && wrong.mistakes==1);
+        wrong.assign(Call::Defense);assert(wrong.field.transit==Transit::Decoy);
+        wrong.nextWave();assert(wrong.field.transit==Transit::Lost && wrong.field.enemies.back().kind==Kind::Brute);
+        g.decide(front);g.tick(3.5f);assert(g.deploy());
+        auto& f=g.field;
+        assert(f.guarding());f.wave=1;
+        Input wait;wait.again=true;
+        g.patrol(.03f,wait);auto start=f.passenger;
+        for(int i=0;i<10;i++)g.patrol(.03f,{});
+        assert((start-f.passenger).length()==0);
+        g.patrol(.03f,wait);f.passenger.z=-16;g.patrol(.03f,{});
+        assert(f.duplicateSeen && f.enemies.size()==1 && f.enemies[0].shadow);
+        f.enemies[0].stagger=0;
+        auto controls=pilot(f);controls.fire=controls.chain=controls.burst=false;
+        g.patrol(.03f,controls);assert(f.enemies.front().frozen);
+        Input turn;turn.lookX=3.14f;g.patrol(.03f,turn);assert(!f.enemies.front().frozen);
+        f.enemies.front().pos=f.passenger;
+        f.domePos=f.passenger;f.dome=1;g.crossingTick(.1f,{});
+        assert(f.nerve==100);
+        f.dome=0;g.crossingTick(.1f,{});assert(f.nerve<100);
+        auto lost=g;lost.field.nerve=1;lost.crossingTick(.1f,{});
+        assert(lost.field.transit==Transit::Lost && lost.save.infection>g.save.infection);
+        f.enemies.clear();f.passenger=busStop;g.crossingTick(.1f,{});g.crossingTick(.1f,{});
+        assert(f.transit==Transit::Safe && g.save.rescued==1 && f.pack[Shield]==2);
+    }
+    assert(saw[0] && saw[1]);
+}
 int main(){
-    combat();cityRules();
+    lastBus();combat();cityRules();
     for(unsigned seed=0;seed<100;seed++){
         Game g;g.begin({seed});
         for(int n=1;n<=nights;n++){

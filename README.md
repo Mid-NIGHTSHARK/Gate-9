@@ -2,7 +2,15 @@
 
 One night guard, 46 inspection files and seven nights on the quarantine line. Screen travelers at the tunnel checkpoint, step outside to fight mimic waves and answer infection calls from the city.
 
-**Press E to step outside.** Press F there to start the defense early, or check the first traveler and wait for the perimeter call. At the green Gate 09 door, tap E to return at any time.
+**One face at the glass. The same face at the rear door. One seat left on the bus.** Start a new shift and check the first ticket before you leave the booth. Your stamp decides who comes with you.
+
+## Last Bus
+
+On nights 1, 4 and 6, press **1** to raise the ticket and **2** to ask both callers which stops they remember. Compare the three shapes in order. Give the last seat to the caller who gets them right with **A** for the window or **D** for the rear door. The copy can fake a pulse and UV signature.
+
+After stamping, press **E** when the lane is clear. Escort the passenger through the swarm. **F** tells them to stop or run. If they're pinned, draw the hunters away or drop a **3** dome close to them. Watch behind you. The copy freezes when you look directly at it.
+
+A successful crossing reduces infection by five points and restores a dome up to the inventory cap. Losing the passenger adds nine points. Choose the wrong caller and a brute takes their place. Starting the defense early with **F** before the first stamp skips that night's escort.
 
 ## Quick build
 
@@ -31,7 +39,7 @@ Click the instruments or their labels at the desk. Press **H** for controls. **T
 | 2 | Use the intercom. The screen transcribes the claimed destination and four-digit pass number. |
 | 3 | Scan for concealed cargo under UV. |
 | 4 | Take a thermal and pulse reading. |
-| A / D | Stamp APPROVE or DENY immediately. |
+| A / D | Select WINDOW or REAR during Last Bus. Otherwise stamp APPROVE or DENY. |
 | Space | Toggle the steel shutter. Allow about 0.4 seconds for it to close. |
 | Right mouse drag / scroll | Look around from your seat / zoom. |
 | R or middle click | Recenter the view and reset zoom. |
@@ -65,7 +73,7 @@ You can finish more files before responding to a call. Both calls and the remain
 | X | Spend 50 arc for five seconds of Overdrive after training. |
 | V | Finish a weakened mimic at close range for 35 arc. Face the enemy and watch for the prompt. |
 | Tab | Pause to check evidence, supplies and city infection. |
-| F | Start the defense early or request two optional waves after clearance. |
+| F | During Last Bus, call stop or run. Otherwise start the defense early or request two optional waves after clearance. |
 | H / Esc | Read the street guide or pause. Both release the mouse. |
 
 **Scavenge.** Press E near a blue case. Each case works once per shift. Carry up to five of each supply. Unused items carry into the next night. Shatter orange capacitors to damage nearby mimics and gain arc charge. Dash through breakable furniture to open a path. A mimic can smash through it too.
@@ -76,7 +84,7 @@ You can finish more files before responding to a call. Both calls and the remain
 
 The medical cache works once per night. A correct stamp restores 8 health, and five consecutive takedowns without getting hit restore 15. Each required mission pays $8 and restores 25 health when you return or start extra waves. Optional waves count toward the shift tally without paying another bonus. At zero health you can retry the night.
 
-## First inspection
+## Routine inspections
 
 Wait for the traveler to reach the glass. Use 1 through 4 in any order. The equipment can run concurrently. A green key label means the check is complete. You must interpret the result.
 
@@ -138,6 +146,7 @@ sudo apt install build-essential cmake libasound2-dev libgl1-mesa-dev libx11-dev
 
 ```sh
 sudo dnf install gcc gcc-c++ make cmake alsa-lib-devel mesa-libGL-devel libX11-devel libXrandr-devel libXi-devel libXcursor-devel libXinerama-devel libatomic
+./build.sh && ./build/cmake/bin/gate9
 ```
 
 **Arch Linux and Manjaro**
@@ -194,7 +203,9 @@ make test         # headless C++ rules tests
 
 The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls, checks that a single E press cannot reopen the door, and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded seven-night campaigns with 1,400 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
 
-The Makefile uses the installed static Raylib library on macOS. Fonts use local system faces with a built-in Raylib fallback. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code. The app includes Raylib's license in its Resources folder.
+Run `./build/cmake/bin/gate9 --text-test` from the repository root with a display to verify font metrics and instrument focus. Inspect `build/label-1.png`, `label-2.png`, `label-3.png` and `last-bus.png`. The Fedora job in Desktop build check also generates these images using Mesa and Xvfb.
+
+Gate 9 embeds renamed subsets of Barlow Condensed, Barlow Semi Condensed and IBM Plex Mono from [Google Fonts](https://github.com/google/fonts/tree/main/ofl). No system fonts are required. See the [Barlow](licenses/TransitSans-OFL.txt) and [Plex](licenses/TransitMono-OFL.txt) licenses. Only maintainers regenerating the header need Python, fontTools and `tools/embed_fonts.py`. CMake copies both notices beside the game. The Mac app bundles them with Raylib's license in Resources. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code.
 
 ## Code map
 

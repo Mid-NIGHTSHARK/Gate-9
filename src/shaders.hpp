@@ -81,8 +81,9 @@ void main(){
    vec3 ceiling=vec3(-.41,2.24,.58)-p;
    vec3 task=vec3(.86,1.64,.45)-p;
    vec3 red=vec3(1.,.075,.02);
-   vec3 local=blue*(.19+.12*n.y+2.6*lamp(ceiling,n,1.8));
-   local+=gold*lamp(task,n,3.1)*1.95;
+   vec3 local=vec3(.73,.75,.67)*(.14+.13*n.y+2.2*lamp(ceiling,n,1.8));
+   local+=gold*lamp(task,n,3.1)*1.62;
+   local+=vec3(.29,.48,.53)*lamp(vec3(0.,1.9,.2)-p,n,1.95)*.65;
    local+=vec3(.13,.93,.82)*lamp(vec3(-.78,1.18,.74)-p,n,13.)*.74;
    local+=vec3(.7,.11,.025)*lamp(vec3(1.19,1.37,.4)-p,n,13.);
    if(state.w>.01) local+=vec3(.44,.12,1.)*2.*lamp(vec3(-.28,1.45,.02)-p,n,1.7);
@@ -176,6 +177,18 @@ void main(){
    vec2 b=(p.xz-vec2(.514,.596))*vec2(6.8,6.);
    col*=1.-.86*exp(-dot(a,a))-.86*exp(-dot(b,b));
    col*=.39+.61*smoothstep(.02,.38,p.z);
+   vec2 mic=(p.xz-vec2(-.45,.49))*vec2(8.,6.);
+   vec2 holder=(p.xz-vec2(-.68,.73))*vec2(6.,4.);
+   vec2 logbook=(p.xz-vec2(.74,.77))*vec2(6.4,5.);
+   col*=1.-.84*exp(-dot(mic,mic))-.8*exp(-dot(holder,holder))-.8*exp(-dot(logbook,logbook));
+   float coffee=length((p.xz-vec2(.815,.49))*vec2(1.,.94));
+   col*=1.-.43*exp(-sq((coffee-.081)*175.))*(.5+.6*stain);
+   col*=.89+.07*sin(580.*p.z+stain*14.)+.14*grit;
+ }
+ if(booth>.1 && p.z>.1 && !lit && !label){
+   vec3 h=normalize(v+normalize(vec3(-.42,2.26,.65)-p));
+   col+=vec3(.28,.28,.21)*pow(sat(dot(n,h)),39.)*power*(.45+.55*grit);
+   col+=vec3(.075,.082,.095)*pow(1.-sat(dot(n,v)),4.)*power;
  }
  if(tag==249.)col=base*1.18;
  if(p.y<.15)col*=1.-.87*exp(-sq((p.x-subject.x)*2.8)-sq((p.z-subject.z)*1.8));
@@ -231,6 +244,13 @@ void main(){
      float streak=.028*grime.y+.13*max(0.,grime.r-.64);
      vec3 reflection=mix(vec3(.37,.65,.69),vec3(.96,.52,.21),smoothstep(.65,1.2,glass.x));
      col=mix(col,reflection,(frost+streak)*(.24+.76*power));
+     // Thin water trails near the frame stay anchored to the glass when looking around.
+     vec2 drip=glass*vec2(54.,5.);
+     float seed=hash(vec2(floor(drip.x),3.));
+     float path=fract(drip.x)-.5+.08*sin(drip.y*6.+seed*55.);
+     float drop=fract(drip.y+t*(.18+.22*seed)+seed*14.);
+     float thickness=exp(-sq(path*13.))*exp(-drop*7.);
+     col+=reflection*thickness*.4*smoothstep(.18,.65,abs(glass.x))*step(.31,seed);
      col+=reflection*power*.12*exp(-sq((glass.y-.10*glass.x-1.85)*57.))*smoothstep(.28,.85,abs(glass.x));
    }
  }

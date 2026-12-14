@@ -26,6 +26,8 @@ Call Game::call()const{
 }
 string Game::caseNote()const{
     if(field.job==Call::Defense){
+        if(field.guarding())return "Last bus for "+line.front().name;
+        if(field.transit==Transit::Decoy)return "False signal at the curb";
         if(field.practice)return "Optional patrol";
         if(index && admitted[0] && !line[0].clean())return "Runner followed #"+line[0].code;
         if(!index)return "Protect the crossing";
@@ -41,6 +43,7 @@ string Game::caseNote()const{
 void Game::assign(Call job){
     auto& f=field;
     // Health, supplies, UV charge and streak belong to the whole shift.
+    f.transit=Transit::None;f.duplicateSeen=false;f.nerve=100;f.peril=0;f.passenger={1,-4};
     f.job=job;f.finished=false;f.practice=false;f.interrupted=false;
     f.ambushed=false;f.still=0;f.dodges=0;
     f.scanned=0;f.scanning=-1;f.progress=0;f.enemies.clear();f.bursts.clear();
@@ -54,7 +57,10 @@ void Game::assign(Call job){
         planCase();
     }else{
         f.delay=2;f.rounds=save.night==3 || save.night==5 || save.night==7?3:2;
-        f.say("Incoming swarm    /    Protect the crossing",2);
+        if(passengerChosen && !defended){
+            f.transit=sentCopy?Transit::Decoy:Transit::Running;
+            f.say(sentCopy?"That isn't a passenger.":line.front().name+" needs to reach the bus.",2.8f);
+        }else f.say("Incoming swarm    /    Protect the crossing",2);
     }
 }
 void Game::dispatch(){
@@ -70,7 +76,8 @@ bool Game::deploy(){
     f.player={0,1.6f};f.yaw=0;f.pitch=-.06f;f.motion=0;f.shot=0;f.hit=0;
     f.damage=0;f.doorBuffer=0;f.doorGrace=f.interrupted?.85f:0;
     if(f.interrupted)f.say("Back on patrol    /    Progress retained",1.8f);
-    else if(f.finished)f.say(defended?"Street clear    /    E at the door to return":"[F] Start defense early    /    [E] Back inside");
+    else if(f.finished)f.say(defended?"Street clear    /    E at the door to return":
+        disputed()?"Last bus waiting. Check the ticket inside first.":"[F] Start defense early    /    [E] Back inside");
     f.interrupted=false;
     cue(Clank);
     return true;
@@ -123,7 +130,12 @@ void Game::nextWave(){
                   (i+save.night+f.wave)%3==0?Kind::Runner:Kind::Walker;
         if(i==1 && (save.night>=2 || f.practice) && (!f.endless || f.wave>=2))kind=Kind::Siren;
         if(finale && kind==Kind::Brute)pos.x=0;
+        if(f.guarding() && i<2){
+            pos=inside(f.passenger+Ground{i?8.f:-8.f,i?-9.f:-5.f});
+            kind=Kind::Walker;
+        }
         spawn(pos,kind);
+        f.enemies.back().hunter=f.guarding() && i<2;
         if(finale && kind==Kind::Brute){
             Enemy& boss=f.enemies.back();
             if(choir){boss.kind=Kind::Siren;boss.choir=true;}
@@ -134,7 +146,13 @@ void Game::nextWave(){
     // A false clearance lets a runner slip into each remaining wave.
     if(!f.practice && index>0 && admitted[0] && !line[0].clean())
         spawn({f.player.x>0?-8.f:8.f,f.player.z-6},Kind::Runner);
-    if(!finale)f.say("WAVE  "+std::to_string(f.wave)+"  /  "+std::to_string(f.rounds),1.3f);
+    if(f.transit==Transit::Decoy){
+        f.transit=Transit::Lost;
+        spawn(f.passenger,Kind::Brute);
+        f.enemies.back().stagger=.82f;
+        f.bursts.push_back({f.passenger,1.3f,0,true});cue(Cut);
+        f.say("The passenger split open.",2);
+    }else if(!finale && !f.guarding())f.say("WAVE  "+std::to_string(f.wave)+"  /  "+std::to_string(f.rounds),1.3f);
     cue(Warning);
 }
 void Game::strike(int index,int amount,float height){
@@ -194,6 +212,15 @@ void Game::advanceEnemies(float dt){
             e.enraged=true;rally=e.pos;summon=true;summoner=e.source?"Root":"Warden";
             f.bursts.push_back({e.pos,e.core(),0,true});
         }
+        if(e.shadow){
+            Ground sight=e.pos-f.player;
+            float angle=std::atan2(e.core()-f.eye(),sight.length());
+            float alignment=std::cos(f.pitch)*std::cos(angle)*sight.unit().dot(f.ahead())+std::sin(f.pitch)*std::sin(angle);
+            bool watching=alignment>.925f;
+            if(watching!=e.frozen)cue(watching?Clank:Footfall);
+            e.frozen=watching;
+            if(watching)continue;
+        }
         if(f.doorGrace || e.stagger || !f.health)continue;
         const bool runner=e.kind==Kind::Runner,brute=e.kind==Kind::Brute,siren=e.kind==Kind::Siren;
         // The warning locks in the attack. Moving clear remains effective even
@@ -225,7 +252,8 @@ void Game::advanceEnemies(float dt){
             if(!e.lunge)e.stagger=.45f;
             continue;
         }
-        Ground delta=f.player-e.pos;
+        bool intercept=e.hunter && f.guarding() && (f.player-e.pos).length()>2.15f;
+        Ground delta=(intercept?f.passenger:f.player)-e.pos;
         e.angle=std::atan2(delta.x,delta.z);
         float distance=delta.length();
         if(!e.attack && distance<(e.source?35.f:siren?16.f:brute?e.radius()-.6f:runner?6.f:0.f)){
@@ -235,7 +263,7 @@ void Game::advanceEnemies(float dt){
         }
         float reach=.69f+.48f*e.scale();
         if(siren || distance>reach){
-            float rate=e.enraged?3.27f:e.warden?2.28f:brute?1.57f:runner?3.59f:2.12f;
+            float rate=e.shadow?5.8f:e.enraged?3.27f:e.warden?2.28f:brute?1.57f:runner?3.59f:2.12f;
             Ground dir=delta.unit(),side={-dir.z,dir.x};
             if(siren)dir=dir*std::clamp((distance-9)*.32f,-.7f,1.f)+side*(.73f*std::sin(1.7f*e.age));
             else if(runner)dir=dir+side*(.56f*std::sin(4*e.age));
@@ -245,7 +273,8 @@ void Game::advanceEnemies(float dt){
             }
             e.pos=inside(e.pos+dir*((rate+.18f*save.night)*dt));
         }else if(!e.attack){
-            hurt(14);e.attack=1.1f;
+            if(!intercept)hurt(14);
+            e.attack=1.1f;
         }
     }
     // Append only after iteration. A vector growth must never invalidate e.
@@ -255,6 +284,52 @@ void Game::advanceEnemies(float dt){
             f.enemies.back().stagger=.42f;
         }
         cue(Warning);f.say(summoner+" enraged    /    Runners incoming",2);
+    }
+}
+// The passenger follows the lane independently. Intercept a pursuer to draw
+// its attention, or put the passenger under a dome while handling a flank.
+void Game::crossingTick(float dt,const Input& in){
+    auto& f=field;
+    if(!f.guarding() || !f.wave || f.doorGrace || !f.health)return;
+    if(in.again && (f.wave<f.rounds || !f.enemies.empty())){
+        f.transit=f.transit==Transit::Running?Transit::Waiting:Transit::Running;
+        cue(Chime);
+    }
+    if(!f.duplicateSeen && f.passenger.z<-15){
+        f.duplicateSeen=true;
+        Ground flank=f.passenger+Ground{f.player.x>0?-4.f:4.f,5.f};
+        spawn(flank,Kind::Walker);
+        Enemy& shadow=f.enemies.back();
+        shadow.hunter=shadow.shadow=true;shadow.hp=shadow.maxHp=7;shadow.stagger=.85f;
+        shadow.angle=std::atan2(f.player.x-flank.x,f.player.z-flank.z);
+        f.say("The copy followed us. Look at it to freeze it!",3.6f);
+        cue(Phone);
+    }
+    bool sheltered=f.dome && (f.passenger-f.domePos).length()<3.5f;
+    bool pinned=false;
+    for(auto& e:f.enemies)if(e.hunter && e.hp>0 && !e.stagger && !e.frozen &&
+         (e.pos-f.passenger).length()<1.9f && (e.pos-f.player).length()>2.15f)pinned=true;
+    decay(f.peril,dt);
+    if(pinned && !sheltered){
+        if(!f.peril){cue(Phone);f.peril=1.4f;}
+        f.nerve=std::max(0.f,f.nerve-20*dt);
+        if(!f.nerve){
+            f.transit=Transit::Lost;infect(9);cue(Cut);
+            f.say(line.front().name+" disappeared into the fog.",3);
+        }
+        return;
+    }
+    f.peril=0;
+    if((f.player-f.passenger).length()<5 || sheltered)f.nerve=std::min(100.f,f.nerve+12*dt);
+    if(f.transit==Transit::Waiting)return;
+    Ground delta=busStop-f.passenger;
+    bool clear=f.wave==f.rounds && f.enemies.empty();
+    float distance=std::min(delta.length(),dt*(clear?5.5f:2.38f));
+    f.passenger=f.passenger+delta.unit()*distance;
+    if((f.passenger-busStop).length()<.25f){
+        f.transit=Transit::Safe;save.rescued++;infect(-5);awards|=Medic;
+        f.pack[Shield]=std::min(5,f.pack[Shield]+1);cue(Safe);
+        f.say(line.front().name+" made the bus.  +1 dome",3);
     }
 }
 void Game::patrol(float dt,const Input& in){
@@ -282,6 +357,7 @@ void Game::patrol(float dt,const Input& in){
     }
     float dashTime=std::min(dt,f.dash);
     f.player=inside(f.player+f.drift*(15*dashTime)+move.unit()*(speed*(dt-dashTime)));
+    if(f.pursuit() || f.transit==Transit::Safe)f.player.z=std::max(-33.5f,f.player.z);
     // Slide along low cover. Dash through it to open a new route.
     for(int j=0;j<4;j++)if(f.fixture(j)){
         auto obj=fixtures[f.room][j];
@@ -427,7 +503,7 @@ void Game::patrol(float dt,const Input& in){
         }
     }
     f.enemies.erase(std::remove_if(f.enemies.begin(),f.enemies.end(),[](const Enemy& e){return e.hp<=0;}),f.enemies.end());
-    advanceEnemies(dt);decay(f.dash,dt);
+    advanceEnemies(dt);crossingTick(dt,in);decay(f.dash,dt);
     for(int j=0;j<4;j++)if(f.fixture(j)){
         auto obj=fixtures[f.room][j];
         for(auto& e:f.enemies)if(e.kind!=Kind::Siren && obj.contains(e.pos,.21f)){shatter(j);e.stagger=.47f;}
@@ -447,8 +523,13 @@ void Game::patrol(float dt,const Input& in){
         if(!f.delay){f.delay=2.8f;f.say("Street clear    /    Next wave in 3",2.4f);cue(Bell);}
         decay(f.delay,dt);if(!f.delay)nextWave();
     }else if(f.job!=Call::Trace || f.scanned==7){
+        if(f.guarding()){
+            if(f.transit==Transit::Waiting)f.transit=Transit::Running;
+            return;
+        }
         f.finished=true;cue(Safe);
-        f.say(f.practice?"Extra patrol complete":"Sector secure    /    Return to collect $8",3.5f);
+        if(f.transit!=Transit::Safe || f.noteTime==0)
+            f.say(f.practice?"Extra patrol complete":"Sector secure    /    Return to collect $8",3.5f);
     }
 }
 }

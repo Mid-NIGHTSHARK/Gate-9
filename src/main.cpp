@@ -56,7 +56,7 @@ void App::restore(){
     if(s.night<1 || s.night>nights || s.cash<0 || s.cash>2000 || s.gear<0 || s.gear>=1<<GearCount ||
        s.errors<0 || s.errors>49 || s.scares<0 || s.scares>49 || s.infection<0 || s.infection>100 ||
        s.welcomed<0 || s.refused<0 || (s.welcomed|s.refused)>=1<<20 || s.skills<0 || s.skills>=1<<Skills ||
-       s.points<0 || s.points>7 || s.rescued<0 || s.rescued>7 || s.secrets<0 || s.secrets>3 || s.clues<0 || s.clues>127)return;
+       s.points<0 || s.points>7 || s.rescued<0 || s.rescued>nights+3 || s.secrets<0 || s.secrets>3 || s.clues<0 || s.clues>127)return;
     checkpoint=s;
 }
 void App::record(){
@@ -103,7 +103,7 @@ void App::syncCursor(){
     captured=grab;click=false;
 }
 bool App::streetFeed()const{
-    return g.screen==Screen::Duty && !g.deployed && g.incident==Incident::Quiet &&
+    return g.screen==Screen::Duty && !g.deployed && !g.splitFeed() && g.incident==Incident::Quiet &&
         !(tween>0 && g.phase==Phase::Inspect && !g.closed) && !paused && !manual;
 }
 void App::update(const Input* scripted){
@@ -200,9 +200,12 @@ void App::update(const Input* scripted){
 }
 void App::render(){
     bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten && g.screen!=Screen::Fallen;
+    if(g.screen==Screen::Duty && !g.deployed && tween>0)scene.photograph(g.person().style);
     scene.draw(g,clock,cam,outside);
     if(!outside && g.warning())scene.draw(g,clock,Camera{{1.55f,3.2f,0},{0,1,-4},Y,55,CAMERA_PERSPECTIVE},false,true);
-    else if(streetFeed()){
+    else if(!outside && !g.deployed && g.splitFeed()){
+        scene.draw(g,clock,Camera{{.49f,1.88f,.16f},{0,1.52f,-1.25f},Y,33,CAMERA_PERSPECTIVE},false,true);
+    }else if(streetFeed()){
         const auto& f=g.field;
         V eye={-1.75f,3.65f,3.36f},aim={0,1,-11};
         if(f.nearest()>=0){auto p=f.sites[f.nearest()];aim={p.x,1,p.z};}
@@ -255,11 +258,12 @@ void App::demo(int shot){
 int main(int argc,char** argv){
     using namespace gate;
     App app;
-    app.test=argc==2 && string(argv[1])=="--smoke";
+    const bool textTest=argc==2 && string(argv[1])=="--text-test";
+    app.test=textTest || (argc==2 && string(argv[1])=="--smoke");
     SetTraceLogLevel(LOG_WARNING);
     app.load();
     if(app.test){
-        for(int i=0;i<12;i++)app.demo(i);
+        if(!textTest)for(int i=0;i<12;i++)app.demo(i);
         auto shot=[&](const char* name){
             app.frame();app.frame();
             TakeScreenshot(("build/"+string(name)+".png").c_str());
@@ -275,6 +279,26 @@ int main(int argc,char** argv){
             app.update(&held);app.render();
             if(app.g.deployed)std::exit(14);
         };
+        if(!app.fonts.legible())return 22;
+        app.begin({42});app.g.tick(4);app.g.use(Pass);app.tween=1;app.g.use(Radio);
+        app.g.tick(1.6f);shot("last-bus");
+        if(textTest){
+            app.begin({42,2});app.g.tick(4);app.entry=4;app.frame();
+            for(int id:{Radio,Violet,Heat}){
+                // Present twice so the front and back buffers agree at capture.
+                for(int frame=0;frame<2;frame++){
+                    app.update();app.mouse=app.project(anchors[id]);app.render();
+                }
+                if(app.hot!=id)return 23;
+                TakeScreenshot(("build/label-"+std::to_string(id)+".png").c_str());
+            }
+            std::cout<<"Embedded fonts and three instrument labels passed.\n";
+            app.close();return 0;
+        }
+        app.g.decide(app.g.person().clean());app.g.tick(3.5f);app.g.deploy();
+        app.g.patrol(2.1f,{});
+        for(int i=0;i<42;i++)app.g.patrol(.03f,{});
+        shot("crossing");
         app.begin({77});doorPress();verifyReturn();
         app.begin({77,3});app.g.index=1;
         shot("dispatch");
@@ -352,6 +376,8 @@ int main(int argc,char** argv){
         {std::ofstream legacy(app.path);legacy<<"G9v1 17 3 123 7 1 0";}
         app.restore();
         if(!app.checkpoint || app.checkpoint->night!=3 || app.checkpoint->gear!=7 || app.checkpoint->clues!=3)return 21;
+        Save rescueRun{77,7};rescueRun.rescued=8;app.store(rescueRun);app.restore();
+        if(!app.checkpoint || app.checkpoint->rescued!=8)return 24;
         app.begin({77});
         for(int n=1;n<=nights;n++){
             for(size_t i=0;i<app.g.line.size();i++){

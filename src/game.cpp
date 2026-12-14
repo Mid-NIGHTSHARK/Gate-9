@@ -5,6 +5,7 @@
 namespace gate {
 string Visitor::reason() const {
     switch(fault){
+        case Fault::Mirror:return "Copied punch card";
         case Fault::Ink:return "Counterfeit microprint";
         case Fault::Route:return "False destination";
         case Fault::Code:return "False pass number";
@@ -40,6 +41,16 @@ void Game::begin(Save checkpoint,int medals){
         pool[4]=save.night%2?F::Code:F::Cold;
     }
     std::shuffle(pool.begin(),pool.end(),rng);
+    bool doubleBooking=save.night==1 || save.night==4 || save.night==6;
+    std::mt19937 calls(save.seed+save.night*701u);
+    if(doubleBooking){
+        bool imposter=(calls()&1)!=0;
+        auto it=std::find_if(pool.begin(),pool.end(),[&](Fault fault){
+            return imposter?(fault==F::Cold || fault==F::Fever || fault==F::Pulse):fault==F::Clear;
+        });
+        if(it!=pool.end())std::iter_swap(pool.begin(),it);
+        if(imposter)pool[0]=F::Mirror;
+    }
     if(save.night>1)strayAt=2+rng()%std::min(4,save.night+1);
     int offset=rng()%20;
     // Guarantee a returning face when records exist. A familiar face is never proof.
@@ -48,6 +59,10 @@ void Game::begin(Save checkpoint,int medals){
     for(auto fault:pool){
         Visitor v;
         v.fault=fault;
+        if(doubleBooking && line.empty()){
+            v.punches=int(calls()%64);
+            v.forgery=v.punches^((1+int(calls()%3))<<(2*(calls()%3)));
+        }
         v.style=(offset+int(line.size())*7)%20;
         int preferred=v.mimic()?save.welcomed:v.clean()?save.refused:0;
         if(v.clean() && !(preferred&~used))preferred=save.welcomed;
@@ -114,8 +129,18 @@ void Game::decide(bool yes,bool timeout){
         if(v.memory>0 && yes)field.pack[Med]=std::min(5,field.pack[Med]+1);
         message("Patrol   /   HP "+std::to_string(field.health)+"    ARC "+std::to_string(field.charge)+"%");
     }
+    if(disputed()){
+        passengerChosen=!timeout && !defended && !hasWork();
+        sentCopy=!correct;
+    }
     allowed=yes; speech=0;
     verdict=string(timeout?"Timed out / ":yes?"Admitted / ":"Denied / ")+(v.copy?"Stolen face / ":"")+v.reason()+"   "+(delta>0?"+$":"-$")+std::to_string(std::abs(delta));
+    if(disputed() && !timeout){
+        verdict=correct?v.name+" cleared for the last bus.  +$16":"The copy got the seat.  -$"+std::to_string(-delta);
+        if(correct)save.welcomed|=bit;
+        else save.welcomed&=~bit;
+        save.refused&=~bit;
+    }
     phase=Phase::Leave; age=0; cue(Stamp);
     if(yes && v.mimic()){
         save.scares++; incident=Incident::Tail; threat=6.4f; intruder=v.style;
@@ -160,7 +185,8 @@ void Game::tick(float dt){
     }
     if(phase==Phase::Walk && age>=3.45f){
         age=0;phase=Phase::Inspect;left=limit();cue(Chime);
-        if(person().memory)message(person().name+(person().memory>0?"  /  You let me through last time.":"  /  You turned me away last time."));
+        if(disputed())cue(Phone);
+        else if(person().memory)message(person().name+(person().memory>0?"  /  You let me through last time.":"  /  You turned me away last time."));
         if(index==eventAt && incident==Incident::Quiet){
             if(eventKind==0){cue(Phone);message("LINE 09    /    I can hear you through my teeth.");}
             if(eventKind==1){cue(Footfall);echo=2.4f;message("REAR SENSOR    /    Footsteps inside the booth");}

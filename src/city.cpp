@@ -341,6 +341,48 @@ void Scene::city(const Game& g){
         }
         light(base+Y*.26f,2,0x51ffbb);
     }
+    if(f.pursuit() || f.transit==Transit::Safe){
+        // The overnight shuttle waits just beyond the end of the pedestrian lane.
+        V c={-1.6f,0,-36.1f};
+        C ochre=rgb(0xb86b25),porcelain=rgb(0xc9c8b1);
+        box(c+Y*1.81f,10.6f,2.55f,2.62f,ochre);
+        box(c+Y*2.4f,10.68f,1.51f,2.69f,dark);
+        box(c+Y*3.18f,10.56f,.21f,2.81f,porcelain);
+        box(c+Y*.74f,10.73f,.22f,2.71f,dark);
+        for(int j=-4;j<=4;j++){
+            V p=c+v(j*1.16f,2.43f,1.35f);
+            if(j){
+                box(p,1.02f,1.14f,.058f,glow(j%3?0xa97741:0x634437));
+                box(p+Z*.04f,1.07f,.041f,.06f,steel);
+                if(j%2){
+                    oval(p+v(.14f,-.24f,.06f),{.18f,.23f,.035f},dark);
+                    oval(p+v(.14f,-.53f,.06f),{.34f,.18f,.039f},dark);
+                }
+            }else{
+                box(p-Y*.61f,1.26f,2.52f,.13f,dark);
+                for(int s:{-1,1})box(p+v(.54f*s,-.61f,.08f),.043f,2.41f,.05f,glow(0xffcd68));
+                for(int k=0;k<3;k++)box(p+v(0,-1.91f-.2f*k,.12f+.18f*k),1.15f,.065f,.25f,porcelain);
+            }
+        }
+        for(float sign:{-1.f,1.f}){
+            V wheel=c+v(sign*3.62f,.57f,1.36f);
+            tube(wheel-Z*.27f,wheel+Z*.15f,.61f,dark,-1,20);
+            tube(wheel+Z*.14f,wheel+Z*.17f,.32f,steel);
+            V brake=c+v(sign*5.12f,1.16f,1.35f);
+            box(brake,.24f,.31f,.11f,glow(0xff3210));
+            light(brake+Z*.1f,2.5f,0xfc2607);
+        }
+        streetSign(c+v(0,3.58f,1.35f),X,5.8f,15);
+        light(c+v(0,1.7f,1.46f),3.5f,0xfba335);
+        if(f.pursuit()){
+            bool run=f.transit==Transit::Running && f.wave && !f.peril;
+            human(atHeight(f.passenger),g.line.front().style,run?sinf(f.clock*10):0,run?187.f:0);
+            ring(atHeight(f.passenger,.09f),.64f,.039f,glow(f.peril?0xff480a:0xffcc62));
+        }
+    }
+    if(!g.deployed && g.splitFeed()){
+        human({0,0,-1.25f},g.person().style,0,19);
+    }
     // Rain drifts through the pools of light.
     for(int i=0;i<int(780*g.rain);i++){
         float y=6.f-fmodf(t*(5+(i%7)*.3f)+i*3.14f,6);
@@ -362,7 +404,7 @@ void Scene::city(const Game& g){
         ring(atHeight(door,.1f),5,.021f,glow(0x54c2ea));
     }
     // Residents cross between lit doors and hurry out of view during alarms.
-    if(!f.endless && f.enemies.empty() && f.job!=Call::Trace){
+    if(!f.endless && !g.splitFeed() && !f.pursuit() && f.enemies.empty() && f.job!=Call::Trace){
         for(int i=0;i<3;i++){
             float side=i==1?1.f:-1.f;
             float u=fmodf(f.clock*.089f+i*.31f,1);
@@ -431,6 +473,20 @@ void Scene::city(const Game& g){
     }
     for(const auto& e:f.enemies){
         warningZone(e);
+        if(e.shadow){
+            // The stolen coat is still intact. Long dark fingers and a pale
+            // outline distinguish the double even without the HUD.
+            V feet=atHeight(e.pos);
+            human(feet,g.line.front().style,e.frozen?0:sinf(e.age*13),e.angle*RAD2DEG,true);
+            unsigned edge=e.frozen?0xa8f5ff:0xe03249;
+            for(int j=0;j<14;j++){
+                float a=j*2.4f;
+                V p=feet+v(.45f*cosf(a),fmodf(j*.45f+(e.frozen?0:e.age),2.03f),.42f*sinf(a));
+                beam(p,p+Y*(e.frozen?.21f:.09f),.014f,.014f,glow(edge));
+            }
+            light(feet+Y*1.52f,2.1f,edge);
+            continue;
+        }
         mimic(e);
         float reach=(e.kind==Kind::Brute?.56f:.43f)*e.scale();
         V core=atHeight(e.pos,e.core())+v(sinf(e.angle),0,cosf(e.angle))*reach;

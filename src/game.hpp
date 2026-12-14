@@ -7,7 +7,7 @@
 
 namespace gate {
 using std::string;
-enum class Fault { Clear, Ink, Route, Code, Cargo, Cold, Pulse, Fever };
+enum class Fault { Clear, Ink, Route, Code, Cargo, Cold, Pulse, Fever, Mirror };
 enum Tool { Pass, Radio, Violet, Heat, Admit, Refuse, Lever, Total };
 enum Gear { CameraKit, Scanner, Locks, Alarm, Floodlights, Generator, GearCount };
 enum class Phase { Walk, Inspect, Leave, Clear };
@@ -33,8 +33,12 @@ struct Visitor {
     string name, route, claim, code, spoken;
     int style=0, temp=366, bpm=74;
     int memory=0;bool copy=false;
+    // Three punched stops on the original card. One caller has copied a wrong stop.
+    int punches=-1,forgery=-1;
+    bool dispute()const{return punches>=0 && (clean() || fault==Fault::Mirror);}
+    int answer(bool window)const{return window==clean()?punches:forgery;}
     Fault fault=Fault::Clear;
-    bool mimic() const {return fault==Fault::Cold || fault==Fault::Pulse || fault==Fault::Fever;}
+    bool mimic() const {return fault==Fault::Mirror || fault==Fault::Cold || fault==Fault::Pulse || fault==Fault::Fever;}
     bool clean() const {return fault==Fault::Clear;}
     string reason() const;
 };
@@ -64,6 +68,10 @@ struct Game {
     string outcome()const;
     string outcomeStory()const;
     bool deployed=false,defended=false,traced=false;
+    bool disputed()const{return index==0 && !line.empty() && person().dispute();}
+    bool splitFeed()const{return disputed() && phase==Phase::Inspect && incident==Incident::Quiet && !closed && !blackout;}
+    bool sentCopy=false,passengerChosen=false;
+    void crossingTick(float dt,const Input& input);
     std::array<bool,7> admitted{};
     int watchIndex=-1;
     float reportTime=0;

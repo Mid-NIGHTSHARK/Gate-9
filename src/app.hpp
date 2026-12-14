@@ -51,6 +51,7 @@ struct App {
     void fieldHud();
     void radioCall();
     void card();
+    void dispute();
     void results();
     void equipment();
     void toolbar();

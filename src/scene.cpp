@@ -1,42 +1,29 @@
 #include "draw.hpp"
 #include "shaders.hpp"
+#include "typefaces.hpp"
 #include <random>
 #include <cstdlib>
 #include <stdexcept>
 
 namespace gate {
-Font Fonts::get(const char* a,const char* b,int size){
-    const char* file=FileExists(a)?a:FileExists(b)?b:nullptr;
-    if(!file)return GetFontDefault();
-    Font ft=LoadFontEx(file,size,nullptr,92);
-    if(ft.texture.id!=GetFontDefault().texture.id)SetTextureFilter(ft.texture,TEXTURE_FILTER_BILINEAR);
-    return ft;
+// Bake the same faces everywhere. A shared Raylib fallback used to inherit
+// the compressed title width when Fedora had none of our expected fonts.
+template<size_t N>
+static Font faceFromBytes(const unsigned char (&ttf)[N],int size){
+    Font f=LoadFontFromMemory(".ttf",ttf,int(N),size,nullptr,95);
+    if(!f.texture.id || f.texture.id==GetFontDefault().texture.id || f.glyphCount!=95)
+        throw std::runtime_error("Embedded transit typeface failed to load");
+    SetTextureFilter(f.texture,TEXTURE_FILTER_BILINEAR);
+    return f;
 }
 void Fonts::load(){
-#if defined(_WIN32)
-    const char* root=std::getenv("SystemRoot");
-    string dir=string(root?root:"C:/Windows")+"/Fonts/";
-    mono=get((dir+"consola.ttf").c_str(),(dir+"cour.ttf").c_str(),48);
-    display=get((dir+"impact.ttf").c_str(),(dir+"arialbd.ttf").c_str(),256);
-    bold=get((dir+"arialbd.ttf").c_str(),(dir+"segoeuib.ttf").c_str(),62);
-#elif defined(__APPLE__)
-    mono=get("/System/Library/Fonts/Monaco.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",48);
-    display=get("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",256);
-    bold=get("/System/Library/Fonts/Supplemental/Arial Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",62);
-#else
-    string dir="/usr/share/fonts/truetype/dejavu/";
-    for(auto folder:{"/usr/share/fonts/dejavu/","/usr/share/fonts/dejavu-sans-fonts/","/usr/share/fonts/TTF/"})
-        if(FileExists((string(folder)+"DejaVuSans-Bold.ttf").c_str()))dir=folder;
-    mono=get((dir+"DejaVuSansMono.ttf").c_str(),"/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",48);
-    display=get((dir+"DejaVuSansCondensed-Bold.ttf").c_str(),(dir+"DejaVuSans-Bold.ttf").c_str(),256);
-    bold=get((dir+"DejaVuSans-Bold.ttf").c_str(),"/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",62);
-#endif
-    // Keep wider substitute fonts inside the original sign and instrument labels.
+    mono=faceFromBytes(typefaces::mono,48);
+    bold=faceFromBytes(typefaces::bold,64);
+    display=faceFromBytes(typefaces::display,208);
     displayScale=std::min(1.f,144.f/MeasureTextEx(display,"GATE",100,0).x);
-    boldScale=std::min(1.f,400.f/MeasureTextEx(bold,"APPROVE",100,0).x);
 }
 void Fonts::close(){
-    for(Font f:{mono,display,bold})if(f.texture.id!=GetFontDefault().texture.id)UnloadFont(f);
+    for(Font f:{mono,display,bold})UnloadFont(f);
 }
 void Scene::load(Fonts& f){
     world=LoadShaderFromMemory(worldVS,worldFS);
@@ -63,6 +50,7 @@ void Scene::load(Fonts& f){
     }
     noiseTex=LoadTextureFromImage(im);UnloadImage(im);GenTextureMipmaps(&noiseTex);
     SetTextureFilter(noiseTex,TEXTURE_FILTER_TRILINEAR);SetTextureWrap(noiseTex,TEXTURE_WRAP_REPEAT);
+    photo=LoadRenderTexture(208,248);SetTextureFilter(photo.texture,TEXTURE_FILTER_BILINEAR);
     frame=LoadRenderTexture(1600,900);feed=LoadRenderTexture(384,216);plate=LoadRenderTexture(512,512);
     SetTextureFilter(frame.texture,TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(plate.texture,TEXTURE_FILTER_BILINEAR);
@@ -71,7 +59,7 @@ void Scene::load(Fonts& f){
     BeginTextureMode(signs);
     ClearBackground(rgb(0x101b23));
     const char* names[]={"SOUTH MARKET","TRAM DEPOT","WARD 12","GATE  09   /   ENTRY","NIGHT PHARMACY","HOTEL  LUNA","QUARANTINE","EVACUATION  >>",
-       "SAINT ORA  /  HOSPITAL","APARTMENTS  /  C","UNDERGROUND  09","MARKET  /  CLOSED","RECORDS  /  B2","COLD STORE","EXIT   /   09","RESTRICTED"};
+       "SAINT ORA  /  HOSPITAL","APARTMENTS  /  C","UNDERGROUND  09","MARKET  /  CLOSED","RECORDS  /  B2","COLD STORE","EXIT   /   09","LAST BUS  /  00:09"};
     for(int i=0;i<16;i++){
         C color=rgb(i==6 || i==5?0xff5839:i==4 || i==7?0x48ffde:0xffbe54);
         float size=std::min(133.f,133*946/f.width(f.display,names[i],133,4));
@@ -90,7 +78,7 @@ void Scene::load(Fonts& f){
     EndTextureMode();
 }
 void Scene::close(){
-    for(auto rt:{frame,feed,plate,signs})UnloadRenderTexture(rt);
+    for(auto rt:{photo,frame,feed,plate,signs})UnloadRenderTexture(rt);
     UnloadTexture(noiseTex);UnloadShader(world);UnloadShader(post);
 }
 void Scene::label(V p,float w,float h){
@@ -406,13 +394,27 @@ void Scene::booth(const Game& g){
     tube({-.446f,1.003f,.443f},{-.469f,1.186f,.38f},.018f,metal);
     tube({-.469f,1.186f,.38f},{-.438f,1.225f,.47f},.026f,rubber);
     tube({-.438f,1.225f,.47f},{-.429f,1.214f,.531f},.064f,black,.073f);
-    for(int i=0;i<7;i++)box({-.429f,1.17f+i*.014f,.538f},.099f,.004f,.012f,metal);
+    tube({-.429f,1.214f,.532f},{-.429f,1.214f,.541f},.071f,brass,-1,24);
+    tube({-.429f,1.214f,.541f},{-.429f,1.214f,.543f},.063f,rubber,-1,24);
+    for(int i=-4;i<=4;i++){
+        float w=2*sqrtf(.061f*.061f-i*i*.013f*.013f);
+        box({-.429f,1.214f+i*.013f,.544f},w,.0035f,.006f,metal);
+    }
+    for(int i=0;i<4;i++)box({-.509f+.045f*i,.979f,.591f},.023f,.006f,.007f,g.speech>0?glow(0xefba50):iron);
     box({-.442f,1.024f,.541f},.1f,.018f,.059f,g.scan[Radio]>0?glow(0xfbc859):yellow);
     wire({-.47f,.963f,.44f},{-.792f,1.08f,.45f},.048f,.015f,black);
     // UV station
     box({-.873f,1.103f,.33f},.48f,.352f,.345f,enamel);
     box({-.873f,1.115f,.502f},.438f,.299f,.038f,rubber);
     box({-.878f,1.158f,.528f},.361f,.149f,.034f,black);
+    for(float s:{-1.f,1.f}){
+        box({-.878f+.19f*s,1.158f,.546f},.012f,.17f,.02f,metal);
+        for(float k:{-1.f,1.f}){
+            V p={-.873f+.199f*s,1.115f+.125f*k,.524f};
+            tube(p,p+Z*.009f,.01f,metal,-1,8);
+            box(p+Z*.01f,.014f,.002f,.002f,rubber);
+        }
+    }
     for(int i=0;i<4;i++)box({-.878f,1.113f+i*.031f,.548f},.32f,.017f,.01f,dark?iron:glow(g.scan[Violet]>0?0xcb83ff:0x7953c4));
     if(!dark)light({-.875f,1.16f,.566f},.57f,0x7641fe);
     for(int i=0;i<10;i++)box({-1.046f+i*.025f,1.015f,.528f},.016f,.047f,.014f,
@@ -422,11 +424,27 @@ void Scene::booth(const Game& g){
     // Thermal reader, cradle and coiled cable
     box({-.65f,.966f,.747f},.24f,.053f,.354f,black);
     beam({-.635f,.987f,.881f},{-.683f,1.12f,.716f},.087f,.081f,rubber);
-    box({-.66f,1.094f,.694f},.129f,.107f,.224f,yellow);
+    tube({-.66f,1.094f,.58f},{-.66f,1.094f,.762f},.067f,iron,.083f,8);
+    for(float side:{-1.f,1.f}){
+        box({-.66f+.063f*side,1.093f,.701f},.019f,.084f,.143f,brass);
+        for(int j=0;j<5;j++)box({-.66f+.074f*side,1.097f,.654f+j*.018f},.006f,.034f,.009f,black);
+    }
+    box({-.66f,1.167f,.716f},.076f,.013f,.084f,black);
+    box({-.66f,1.176f,.732f},.055f,.005f,.026f,glow(0xee6731));
     box({-.66f,1.094f,.789f},.146f,.118f,.053f,black);
     box({-.66f,1.099f,.818f},.102f,.058f,.008f,dark?iron:glow(0x67caaa));
+    for(int i=0;i<5;i++){
+        float height=g.scan[Heat]>0?.008f+.024f*fabsf(sinf(7*t+i*2)):i==2?.019f:.006f;
+        box({-.693f+.016f*i,1.099f,.824f},.009f,height,.002f,black);
+    }
     tube({-.66f,1.1f,.6f},{-.66f,1.1f,.548f},.061f,metal);
-    for(int i=0;i<22;i++)tube({-.84f,.968f,.57f+i*.016f},{-.84f,.968f,.58f+i*.016f},.025f,black);
+    V lead={-.767f,.967f,.54f};
+    for(int i=1;i<=144;i++){
+        float u=i/144.f,angle=u*24*PI;
+        V p={-.767f-.064f*sinf(PI*u)+.022f*cosf(angle),.967f+.022f*sinf(angle),.54f+.335f*u};
+        beam(lead,p,.009f,.009f,rubber);lead=p;
+    }
+    wire(lead,{-.637f,.987f,.877f},.014f,.012f,black);
     // Stamps and ink pads
     for(int i=0;i<2;i++){
         float x=anchors[Admit+i].x;
@@ -436,7 +454,15 @@ void Scene::booth(const Game& g){
         box({x,1.f,.592f},.185f,.018f,.223f,ink);
         box({x,1.036f-down,.581f},.153f,.054f,.117f,brass);
         tube({x,1.058f-down,.581f},{x,1.126f-down,.581f},.03f,black,.046f);
-        oval({x,1.133f-down,.581f},{.079f,.039f,.069f},ink);
+        tube({x,1.079f-down,.581f},{x,1.111f-down,.581f},.037f,iron,.065f);
+        oval({x,1.133f-down,.581f},{.079f,.039f,.069f},ink,12,20);
+        tube({x,1.164f-down,.581f},{x,1.172f-down,.581f},.043f,brass,-1,20);
+        V mark={x,1.174f-down,.581f};
+        if(i)for(float s:{-1.f,1.f})beam(mark+v(-.018f,0,s*.017f),mark+v(.018f,0,-s*.017f),.006f,.006f,black);
+        else{
+            beam(mark-X*.022f,mark+Z*.017f,.006f,.006f,black);
+            beam(mark+Z*.017f,mark+v(.023f,0,-.022f),.006f,.006f,black);
+        }
         box({x,.975f,.725f},.166f,.022f,.004f,glow(i?0xff5836:0x64f4b8));
     }
     // Shutter switch with status lamps
@@ -454,10 +480,41 @@ void Scene::booth(const Game& g){
     tube({.784f,.94f,.385f},{.784f,1.205f,.385f},.064f,iron);
     tube({.784f,1.2f,.385f},{.784f,1.266f,.385f},.059f,black);
     box({.739f,.958f,.785f},.245f,.044f,.311f,rgb(0x995334));
-    box({.739f,.971f,.785f},.239f,.014f,.3f,ivory);
+    box({.739f,.984f,.785f},.239f,.014f,.3f,ivory);
+    for(int j=0;j<12;j++)box({.739f,.9915f,.66f+j*.022f},.204f,.001f,.002f,metal);
+    box({.661f,.992f,.785f},.002f,.001f,.293f,rgb(0x974941));
+    for(int j=0;j<g.index;j++){
+        for(int k=0;k<6;k++){
+            V p={.693f+.018f*k,.993f,.656f+.022f*j};
+            beam(p,p+v(.018f,0,.008f*sinf(j+21*k)),.002f,.002f,iron);
+        }
+        box({.82f,.993f,.656f+.022f*j},.019f,.002f,.008f,rgb(g.admitted[j]?0x2b5749:0x983a2c));
+    }
+    for(int k=0;k<3;k++)tube({.784f,1.017f+.014f*k,.385f},{.784f,1.023f+.014f*k,.385f},.065f,brass,-1,20);
     beam({.689f,.998f,.891f},{.774f,.998f,.688f},.012f,.013f,yellow);
     wire({-1.45f,2.1f,.48f},{-.637f,2.15f,.06f},.28f,.022f,black);
     wire({-1.45f,2.1f,.41f},{-.49f,2.12f,.06f},.24f,.014f,black);
+}
+// Freeze a portrait in the same lighting rig as the checkpoint. This is a
+// separate camera so leaning or zooming never changes the printed photo.
+void Scene::photograph(int style){
+    if(photoStyle==style)return;
+    photoStyle=style;
+    float h=.973f+.015f*(style%5);
+    V focus={0,1.55f*h,-.57f};
+    Camera lens{focus+Z*1.14f,focus,Y,34,CAMERA_PERSPECTIVE};
+    Vector4 state{0,1,1,0},climate{};
+    SetShaderValue(world,stateLoc,&state,SHADER_UNIFORM_VEC4);
+    SetShaderValue(world,climateLoc,&climate,SHADER_UNIFORM_VEC4);
+    SetShaderValue(world,eyeLoc,&lens.position,SHADER_UNIFORM_VEC3);
+    SetShaderValue(world,subLoc,&focus,SHADER_UNIFORM_VEC3);
+    t=.4f;
+    BeginTextureMode(photo);ClearBackground(rgb(0xa3ada1));
+    BeginMode3D(lens);BeginShaderMode(world);rlDisableBackfaceCulling();
+    rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
+    human({0,0,-.61f},style,0,0);
+    rlEnd();rlDrawRenderBatchActive();rlSetTexture(0);rlEnableBackfaceCulling();
+    EndShaderMode();EndMode3D();EndTextureMode();
 }
 void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
     cam=camera;t=clock;title=menu;halos.clear();

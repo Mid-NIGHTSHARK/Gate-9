@@ -27,3 +27,32 @@ jobs:
         run: .\build.bat
       - name: Test campaign
         run: ctest --test-dir build/cmake -C Release --output-on-failure
+  fedora:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    timeout-minutes: 15
+    steps:
+      - name: Install build and virtual display dependencies
+        run: |
+          dnf install -y git gcc gcc-c++ make cmake alsa-lib-devel mesa-libGL-devel libX11-devel libXrandr-devel libXi-devel libXcursor-devel libXinerama-devel libatomic xorg-x11-server-Xvfb mesa-dri-drivers libglvnd-glx
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile and test campaign
+        run: |
+          ./build.sh
+          ctest --test-dir build/cmake --output-on-failure
+      - name: Render the booth with Mesa
+        run: |
+          Xvfb :99 -screen 0 1600x900x24 -nolisten tcp &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ./build/cmake/bin/gate9 --text-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fedora-render
+          if-no-files-found: error
+          path: |
+            build/last-bus.png
+            build/label-*.png

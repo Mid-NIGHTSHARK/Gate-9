@@ -44,6 +44,8 @@ constexpr Fixture fixtures[Places][4]={
     {{{-7,-7},.64f,3,1.62f},{{4,-6},.71f,3,1.62f},{{-5,-16},.7f,2.8f,1.62f},{{7,-25},.72f,4,1.62f}},
     {},{}
 };
+enum class Transit { None, Running, Waiting, Lost, Safe, Decoy };
+constexpr Ground busStop{-2.1f,-32.f};
 enum class Case { Passes, Rescue, Missing, Grid, Source };
 constexpr const char* caseTitle[]={"Pass trace","Evacuation","Missing person","Grid failure","Patient zero"};
 enum Item { Med, Nova, Shield, Items };
@@ -59,6 +61,7 @@ struct Enemy {
     float stagger=0,flash=0,attack=.6f,age=0,angle=0;
     Ground aim{};
     float windup=0,lunge=0;
+    bool hunter=false,shadow=false,frozen=false;
     bool warden=false,enraged=false,choir=false,source=false;
     bool boss()const{return warden || choir || source;}
     float warning()const{return kind==Kind::Siren?1.45f:kind==Kind::Brute?1.1f:.75f;}
@@ -86,6 +89,12 @@ struct Field {
     Case mission=Case::Passes;
     Place room=Street,destination=Street;
     bool endless=false,escort=false,ambushed=false;
+    Transit transit=Transit::None;
+    Ground passenger{1,-4};
+    float nerve=100,peril=0;
+    bool duplicateSeen=false;
+    bool guarding()const{return transit==Transit::Running || transit==Transit::Waiting;}
+    bool pursuit()const{return guarding() || transit==Transit::Decoy;}
     int stage=0,subject=0,wavesCleared=0;
     Ground survivor{},domePos{},novaPos{},stillPos{},finisherPos{};
     float dome=0,nova=0,focus=0,finisher=0,still=0;
