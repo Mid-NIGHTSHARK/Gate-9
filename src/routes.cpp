@@ -4,6 +4,8 @@
 namespace gate {
 namespace {
 using M=Material;
+constexpr int gridWidth=41,gridSize=gridWidth*73;
+Ground gridPoint(int i){return {float(i%gridWidth-20),float(i/gridWidth-68)};}
 std::vector<Structure> build(Place site){
     std::vector<Structure> result;
     auto add=[&](float x,float z,float w,float d,float h,M type=M::Wall){
@@ -127,38 +129,36 @@ bool clearPath(Place site,Ground a,Ground b,float pad){
 // furthest visible cell so guards and escorts don't zigzag along tile edges.
 Ground waypoint(Place site,Ground from,Ground to){
     if(clearPath(site,from,to))return to;
-    constexpr int width=41,size=width*73;
-    auto point=[](int i){return Ground{float(i%width-20),float(i/width-68)};};
-    static const auto grid=[&](){
-        std::array<std::array<bool,size>,Places> cells{};
-        for(int room=1;room<Places;room++)for(int i=0;i<size;i++)
-            cells[room][i]=walkable(Place(room),point(i),.34f);
+    static const auto grid=[](){
+        std::array<std::array<bool,gridSize>,Places> cells{};
+        for(int room=1;room<Places;room++)for(int i=0;i<gridSize;i++)
+            cells[room][i]=walkable(Place(room),gridPoint(i),.34f);
         return cells;
     }();
     const auto& cells=grid[site];
     auto nearest=[&](Ground p){
         int best=-1;float dist=10;
         for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++){
-            int id=(int(std::round(p.z))+68+z)*width+int(std::round(p.x))+20+x;
-            if(id<0 || id>=size || !cells[id])continue;
-            Ground q=point(id);
+            int id=(int(std::round(p.z))+68+z)*gridWidth+int(std::round(p.x))+20+x;
+            if(id<0 || id>=gridSize || !cells[id])continue;
+            Ground q=gridPoint(id);
             if((p-q).length()<dist && clearPath(site,p,q,.22f)){dist=(p-q).length();best=id;}
         }
         return best;
     };
     int a=nearest(from),b=nearest(to);
     if(a<0 || b<0)return to;
-    std::array<int,size> parent;parent.fill(-1);
+    std::array<int,gridSize> parent;parent.fill(-1);
     std::queue<int> queue;queue.push(a);parent[a]=a;
     while(!queue.empty() && parent[b]<0){
         int id=queue.front();queue.pop();
-        for(int n:{id-1,id+1,id-width,id+width}){
-            if(n>=0 && n<size && cells[n] && parent[n]<0){parent[n]=id;queue.push(n);}
+        for(int n:{id-1,id+1,id-gridWidth,id+gridWidth}){
+            if(n>=0 && n<gridSize && cells[n] && parent[n]<0){parent[n]=id;queue.push(n);}
         }
     }
     if(parent[b]<0)return to;
-    while(b!=a && !clearPath(site,from,point(b),.275f))b=parent[b];
-    return point(b);
+    while(b!=a && !clearPath(site,from,gridPoint(b),.275f))b=parent[b];
+    return gridPoint(b);
 }
 
 bool Field::nearbyJob()const{
