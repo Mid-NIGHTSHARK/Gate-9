@@ -14,7 +14,7 @@ struct Audio {
         InitAudioDevice();enabled=IsAudioDeviceReady();
         if(!enabled)return;
         constexpr unsigned sr=24000;
-        constexpr float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,.19f,.41f,.9f,1.72f,.45f,.38f,.82f,.74f,.18f,1.83f,.57f,3.1f,12.f};
+        constexpr float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,.19f,.41f,.9f,1.72f,.45f,.38f,.82f,.74f,.18f,1.83f,.57f,3.1f,.55f,.77f,12.f};
         static_assert(sizeof(lengths)/sizeof(*lengths)==CueCount+1);
         std::mt19937 random(9);
         for(int k=0;k<=CueCount;k++){
@@ -61,6 +61,8 @@ struct Audio {
                     case Phone:x=.15f*(tone(447)+tone(487))*(tone(1.4f)>.16f?1:.014f);break;
                     case Footfall:x=(.24f*tone(49)+2.f*lo+.18f*noise)*fade(9);break;
                     case Storm:x=(4.4f*air+.55f*lo+.17f*noise*fade(6)+.14f*tone(39))*fade(1.3f);break;
+                    case Crystal:x=(.32f*sine(930*t+1220*t*t)+.15f*tone(1623)+.25f*noise)*fade(11);break;
+                    case FlarePop:x=(.85f*lo+.4f*sine(140*t-123*t*t)+.4f*noise*fade(14))*fade(5);break;
                     case CueCount:x=.067f*tone(49)+.023f*tone(98)+.018f*tone(99)+.41f*air+.104f*lo+.005f*noise+
                         (.026f*tone(73.5f)+.032f*tone(74))*(.5f+.5f*tone(.25f));break;
                 }

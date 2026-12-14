@@ -16,7 +16,7 @@ add_library(gate9_rules STATIC src/game.cpp src/field.cpp src/campaign.cpp)
 target_include_directories(gate9_rules PUBLIC src)
 target_compile_features(gate9_rules PUBLIC cxx_std_17)
 
-add_executable(gate9 src/main.cpp src/scene.cpp src/ui.cpp src/city.cpp src/interiors.cpp)
+add_executable(gate9 src/main.cpp src/local.cpp src/scene.cpp src/ui.cpp src/city.cpp src/interiors.cpp)
 target_link_libraries(gate9 PRIVATE gate9_rules raylib)
 add_custom_command(TARGET gate9 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

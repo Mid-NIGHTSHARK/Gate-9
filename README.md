@@ -1,6 +1,33 @@
 # Gate 9
 
-One night guard, 46 inspection files and seven nights on the quarantine line. Screen travelers at the tunnel checkpoint, step outside to fight mimic waves and answer infection calls from the city.
+March 2020. In a fictional city under lockdown, the passengers on the last bus have started coming back to the checkpoint. Some of them are still on the bus.
+
+## Choose a mode
+
+- **Story mode** follows dispatcher Lena Kerr over seven nights and 46 inspections. Read her radio messages, track the copies back to Ward 12 and decide which passengers to trust. Press Enter at each briefing to take the shift. Esc returns to the title.
+- **Free mode** starts inside the walkable cabin. Press B to take the desk, or turn around and walk to the green door. Outside, explore any district. On a clear street, press T for a rescue, missing-person or power call, or F for a wave defense. Indoor supply cases can trigger an ambush while exploring off duty. Escape or clear the room to refill arc and reduce infection. Free Mode has all skills, untimed repeating inspections and no payroll. The session ends when you quit or die. Your story save and service record stay intact.
+- **Endless survival** starts on the street. Keep fighting through escalating waves and aim for a new personal best.
+
+## Same-device co-op
+
+Press **F2** or **Start** on a controller at the title or during play to join or leave. One computer runs one shared world. In the cabin, both players see the desk. Player one moves through the cabin and stamps the passes. Player two can run the instruments. On patrol each player gets a first-person view, health, cells, arc and separate equipment. Player one leads room changes, uses the shared pack and handles objectives. Both players travel together.
+
+| Player two | Keyboard | Controller |
+| --- | --- | --- |
+| Move and aim | IJKL and arrow keys | Left and right sticks |
+| Sprint and dash | Right Shift and comma | Press left stick and use bottom face button for dash |
+| Fire and cycle devices | U or slash, period to cycle | Right trigger and right bumper |
+| Arc | O | Left bumper |
+| Pass, intercom, UV, thermal at desk | I, J, K, L | Bottom, left, top, right face buttons |
+| Shutter at desk | Slash | Left bumper |
+
+Stand within 2.4 metres of a downed partner for 1.6 seconds to revive them. Both players must be up to use a door or leave co-op. If both fall, the patrol ends. A controller can help on keyboards that drop simultaneous key presses.
+
+## Cabin and patrol equipment
+
+Press **B** to stand up or sit down. Walk with WASD and look with the mouse. Press **E** near the desk to sit, near the locker marked with a red cross to collect first aid once per shift, or at the rear door to leave. Standing pauses routine inspections. A breach returns you to the shutter controls.
+
+Use **G** or the mouse wheel outside to cycle the three fictional emitters. UV is quick and uses one cell. Frost uses two cells and interrupts a copy. Flare uses four and bursts on impact. Hit a frozen copy with Flare for thermal shock, extra area damage and 25 bonus arc. You can switch devices yourself or set up the combo together.
 
 **One face at the glass. The same face at the rear door. One seat left on the bus.** Start a new shift and check the first ticket before you leave the booth. Your stamp decides who comes with you.
 
@@ -26,7 +53,7 @@ From the repository root, run the command for your system after [installing the 
 
 If you cloned the repository, [build from source](#build-from-source) with `make app` first.
 
-Open **Gate 9.app** in the project folder. Select **New shift** or press Enter. The packaged Apple Silicon build includes Raylib and requires no downloads, asset folder or working directory. It is signed locally for this Mac. The game contains brief flashing lights, sudden sounds and horror imagery.
+Open **Gate 9.app** in the project folder. Select **Story mode**, **Free mode** or **Endless survival**. The packaged Apple Silicon build includes Raylib and requires no downloads, asset folder or working directory. It is signed locally for this Mac. The game contains brief flashing lights, sudden sounds and horror imagery.
 
 ## Controls
 
@@ -49,7 +76,7 @@ Click the instruments or their labels at the desk. Press **H** for controls. **T
 
 ## Outside the cabin
 
-**The green door always lets you back in.** Tap E near the entrance, even mid-wave or during a trace. A green marker points back to the booth. The street pauses while you work the desk, and the file timer pauses outside. Your health, UV charge, enemies and completed scans stay with the current shift. Leaving the game still resets to the start of the night.
+**Return through the green door.** Tap E near the entrance, even mid-wave or during a trace. Revive any downed partner first. A green marker points back to the booth. The street pauses while you work the desk, and the file timer pauses outside. Your health, UV charge, enemies and completed scans stay with the current shift. Leaving the game still resets to the start of the night.
 
 **Protect the crossing.** The rear camera shows the street while the permit is lowered. After the first file closes, dispatch calls in a swarm. A false approval on the first file adds a runner to each remaining defense wave. Defend against three waves on nights 3, 5 and 7, and two waves on the other nights.
 
@@ -64,9 +91,11 @@ You can finish more files before responding to a call. Both calls and the remain
 | WASD / mouse | Move and look around. |
 | Shift | Sprint. |
 | Space | Dash in your movement direction, or forward if standing still. You are immune during the dash. Recharges in 2.2 seconds. |
-| Left mouse | Hold to fire the UV blaster. Glowing core hits deal double damage. Only mimics take damage. |
+| Left mouse | Hold to use your current emitter. Glowing cores take bonus damage. |
+| G or wheel | Cycle UV, Frost and Flare. |
+| T | Accept a Free Mode call on a clear street. |
 | Right mouse or C | At 100% arc charge, face a mimic to release chain lightning. |
-| R | Recharge the 16-shot cell early. An empty cell recharges automatically. |
+| R | Recharge the 16-cell reserve early. An empty cell recharges automatically. |
 | Q | Interrupt nearby attacks and push mimics away. Seven-second cooldown. |
 | E | Hold near a resident to scan. Tap near the green medical cache to heal or at the booth door to return at any time. |
 | 1 / 2 / 3 | Use a med pack, set off a fictional Nova burst ahead of you, or place a protective Aegis dome. Stand inside its green ring. |
@@ -109,7 +138,7 @@ Night one gives 55 seconds per file, night two gives 44 and nights three through
 - **Endless survival** starts directly in the street with all training. It alternates bosses every fourth wave and resupplies you every third. Use Esc to return to the title. This mode preserves the campaign checkpoint.
 - The six service awards grant permanent bonuses for a perfect shift, a rescue, a secret tape, defeating a boss, finishing the campaign and surviving five endless waves. The game stores them and your best wave in a separate `shift.txt.profile` file.
 
-**Continue** restarts the current night with the same queue, opening balance, equipment and city history. Older three-night checkpoints are accepted. The game saves when you begin a night, reach the shop and buy gear or training. A new shift replaces the previous checkpoint. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
+**Continue** restarts the current night with the same queue, opening balance, equipment and city history. Older three-night checkpoints are accepted. The game saves when you begin a night, reach the shop and buy gear or training. Starting a fresh story replaces the previous checkpoint when you accept the first briefing. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
 
 ## Build from source
 
@@ -201,7 +230,7 @@ make test         # headless C++ rules tests
 ./build/gate9 --smoke
 ```
 
-The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls, checks that a single E press cannot reopen the door, and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded seven-night campaigns with 1,400 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
+The smoke test captures the cabin, chapter, creatures and split screen in a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls, checks that a single E press cannot reopen the door, and plays a scripted campaign. It does not access your real save. The headless tests cover co-op movement, revival, team defeat, thermal shock, six repeat dispatches and scavenging ambushes. They run 100 seeded seven-night campaigns with 1,400 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
 
 Run `./build/cmake/bin/gate9 --text-test` from the repository root with a display to verify font metrics and instrument focus. Inspect `build/label-1.png`, `label-2.png`, `label-3.png` and `last-bus.png`. The Fedora job in Desktop build check also generates these images using Mesa and Xvfb.
 
@@ -214,5 +243,6 @@ Gate 9 embeds renamed subsets of Barlow Condensed, Barlow Semi Condensed and IBM
 - `src/scene.cpp`, `src/draw.hpp` and `src/shaders.hpp` build and illuminate the 3D scene.
 - `src/campaign.cpp` manages city cases, weather, supplies, training and endings. `src/interiors.cpp` builds the six additional spaces.
 - `src/app.hpp`, `src/main.cpp` and `src/ui.cpp` handle the window, input, evidence, screens and saves.
+- `src/local.cpp` handles cabin movement, story briefings, local inputs, split views and co-op overlays.
 - `src/audio.hpp` synthesizes the soundscape and event cues.
 - `tests/rules.cpp` checks gameplay independent of graphics. `tools/icon.cpp` generates the application icon.

@@ -65,10 +65,10 @@ void main(){
  vec3 rim=vec3(.0,3.,-5.)-p;
  light+=blue*lamp(rim,n,.14)*.68;
  if(booth<-.5){
-   vec3 neon=vec3(.09,.75,1.);
+   vec3 neon=vec3(.42,.68,.69);
    float row=mod(p.z+5.,10.)-5.;
    vec3 streetLamp=vec3(7.75*sign(p.x)-p.x,4.5-p.y,-row);
-   vec3 shine=p.x<0.?neon:vec3(1.,.41,.13);
+   vec3 shine=p.x<0.?neon:vec3(.9,.56,.24);
    light=vec3(.12,.18,.28)*(.94+.42*n.y)+shine*lamp(streetLamp,n,.17)*4.6;
    light+=vec3(.22,.43,.58)*pow(1.-sat(dot(n,v)),3.)*(.4+.6*sat(n.y+.4));
    light+=vec3(.06,.68,1.)*(3.*streetFx.y+streetFx.z)/(1.+.22*d*d);
@@ -82,6 +82,8 @@ void main(){
    vec3 task=vec3(.86,1.64,.45)-p;
    vec3 red=vec3(1.,.075,.02);
    vec3 local=vec3(.73,.75,.67)*(.14+.13*n.y+2.2*lamp(ceiling,n,1.8));
+   local+=vec3(.77,.92,.77)*lamp(vec3(.0,2.41,3.38)-p,n,.91)*1.63;
+   local+=vec3(.25,.69,.39)*lamp(vec3(.0,2.25,4.42)-p,n,3.8)*.68;
    local+=gold*lamp(task,n,3.1)*1.62;
    local+=vec3(.29,.48,.53)*lamp(vec3(0.,1.9,.2)-p,n,1.95)*.65;
    local+=vec3(.13,.93,.82)*lamp(vec3(-.78,1.18,.74)-p,n,13.)*.74;
@@ -131,7 +133,7 @@ void main(){
        vec2 offset=surface-mix(eye.xz,lampPos,eye.y/(eye.y+4.5));
        vec2 axis=normalize(lampPos-eye.xz+vec2(.001));
        float across=dot(offset,vec2(-axis.y,axis.x));
-       vec3 tint=side<0?vec3(.04,.62,1.):vec3(1.,.29,.055);
+       vec3 tint=side<0?vec3(.27,.54,.61):vec3(.8,.42,.16);
        reflected+=tint*(1.25/(1.+sq(across*5.)+sq(dot(offset,axis)*.6))
                    +.42/(1.+sq(across*1.4)+sq(dot(offset,axis)*.24)));
      }
@@ -160,7 +162,7 @@ void main(){
      vec2 axis=normalize(enemy.xy-eye.xz+vec2(.001));
      vec2 dr=p.xz-mix(eye.xz,enemy.xy,eye.y/(eye.y+enemy.z));
      float width=dot(dr,vec2(-axis.y,axis.x))+(stain-.5)*.71;
-     col+=tint*(.16/(1.+1.32*dot(a,a))+(.22+.84*grit)/(1.+sq(width*6.)+sq(dot(dr,axis)*.92)));
+     col+=.45*tint*(.16/(1.+1.32*dot(a,a))+(.22+.84*grit)/(1.+sq(width*6.)+sq(dot(dr,axis)*.92)));
      col*=1.-.92*exp(-dot(a,a)*(enemy.w==2.?1.85:4.));
    }
  }
@@ -196,7 +198,7 @@ void main(){
  vec3 mist=mix(vec3(.10,.19,.21),vec3(.29,.48,.51),sat(1.25-p.y*.23));
  mist*=.86+.14*sin(.44*p.z+.23*t+1.8*p.x);
  if(booth<-.5){
-   fog=1.-exp(-.018*max(0.,d-2.)-.00056*sq(max(0.,d-6.)));
+   fog=1.-exp(-.029*max(0.,d-2.)-.00056*sq(max(0.,d-6.)));
    mist=mix(vec3(.031,.07,.123),vec3(.135,.28,.36),sat(1.-p.y*.084));
    float haze=sin(.43*p.z+.41*t+.44*p.x)+.55*sin(.91*p.z-.23*t-.62*p.x);
    mist*=.92+.10*haze;
@@ -280,7 +282,10 @@ void main(){
   b+=max(texture(texture0,q+o*4.).rgb-.64,0.)*.044;
   b+=max(texture(texture0,q+o*12.).rgb-.62,0.)*.022;
  }
- c+=b*1.24;
+ c+=b*.77;
+ float lum=dot(c,vec3(.22,.67,.11));
+ c=mix(vec3(lum),c,.86);
+ c+=vec3(-.012,.003,.003)*(1.-smoothstep(.07,.32,lum));
  c=c*(1.12-.12*c);
  vec2 z=q-.5;
  c*=1.03-.91*dot(z,z);

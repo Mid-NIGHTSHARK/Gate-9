@@ -184,7 +184,66 @@ void lastBus(){
     }
     assert(saw[0] && saw[1]);
 }
+void localPatrol(){
+    Game g;g.sandbox(55);auto& f=g.field;
+    for(int n=0;n<16;n++){
+        g.tick(4);assert(g.active());
+        g.tick(85);assert(g.active() && !g.mistakes);
+        g.decide(g.person().clean());g.tick(4);
+        assert(!g.hasWork());
+    }
+    assert(g.right==16 && g.index==2);
+    g.setDuo(true);assert(g.deploy() && f.duo);
+    Input move;move.side=1;move.lookX=.2f;
+    auto start=f.partner.player;
+    g.patrol(.05f,{},move);
+    assert(f.player.x==0 && f.yaw==0 && f.partner.player.x>start.x && f.partner.yaw>.1f);
+    f.partner.player=f.player;f.partner.yaw=0;
+    g.spawn({0,-3},Kind::Brute);
+    g.spawn({4,-3},Kind::Walker);
+    f.enemies[0].windup=.2f;
+    Input freeze;freeze.fire=true;freeze.cycle=1;
+    g.patrol(.03f,{},freeze);
+    assert(f.partner.cells==14 && f.cells==16 && f.partner.hit && !f.hit);
+    assert(f.enemies[0].chill>2 && !f.enemies[0].windup);
+    Input blast;blast.cycle=-1;blast.fire=true;
+    g.patrol(.03f,blast);
+    assert(f.cells==12 && f.kills==2 && f.enemies.empty() && f.charge>=85);
+    // Aggro, incapacitation, proximity rescue, then a simultaneous wipe.
+    f.partner.player={7,-10};f.partner.health=1;
+    g.spawn({7,-11},Kind::Walker);f.enemies[0].attack=0;
+    g.patrol(.02f,{});
+    assert(!f.partner.health && f.health==100 && g.screen==Screen::Duty);
+    g.setDuo(false);assert(f.duo);
+    Input key;key.pressed=true;g.patrol(.02f,key);assert(g.deployed);
+    f.enemies.clear();f.player=f.partner.player;
+    for(int k=0;k<55;k++)g.patrol(.033f,{});
+    assert(f.partner.health==55);
+    f.partner.damage=f.damage=0;f.health=f.partner.health=1;
+    g.spawn({7,-12},Kind::Brute);f.enemies[0].aim=f.player;f.enemies[0].windup=.01f;
+    g.patrol(.03f,{});assert(g.screen==Screen::Fallen);
+    g.sandbox(27);g.setDuo(true);assert(g.deploy());
+    for(int n=0;n<6;n++){
+        Input dispatch;dispatch.contract=true;g.patrol(.02f,dispatch);
+        assert(f.interiorCase() && f.mission==Case(1+n%3));
+        for(int step=0;step<3200 && g.deployed;step++){
+            Input partner;partner.fire=true;
+            g.patrol(.033f,pilot(f),partner);
+            g.sounds.clear();
+        }
+        assert(!g.deployed && g.screen==Screen::Duty && f.finished && f.room==Street);
+        assert(g.deploy());
+    }
+    assert(g.contracts==6 && g.save.rescued==4);
+    g.travel(Flats);f.pack={1,1,1};f.player=salvage[0];g.patrol(.03f,key);
+    assert(f.raid && f.enemies.size()>=2);
+    f.player={0,2};g.patrol(.03f,key);assert(!f.raid && f.enemies.empty() && f.room==Street);
+    g.travel(Shops);f.player=salvage[1];g.patrol(.03f,key);
+    assert(f.raid);f.enemies.clear();f.charge=0;g.patrol(.03f,{});
+    assert(!f.raid && f.charge==100);
+}
 int main(){
+    localPatrol();
     lastBus();combat();cityRules();
     for(unsigned seed=0;seed<100;seed++){
         Game g;g.begin({seed});

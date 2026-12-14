@@ -51,6 +51,7 @@ void Scene::load(Fonts& f){
     noiseTex=LoadTextureFromImage(im);UnloadImage(im);GenTextureMipmaps(&noiseTex);
     SetTextureFilter(noiseTex,TEXTURE_FILTER_TRILINEAR);SetTextureWrap(noiseTex,TEXTURE_WRAP_REPEAT);
     photo=LoadRenderTexture(208,248);SetTextureFilter(photo.texture,TEXTURE_FILTER_BILINEAR);
+    for(auto& rt:views)rt=LoadRenderTexture(800,900);
     frame=LoadRenderTexture(1600,900);feed=LoadRenderTexture(384,216);plate=LoadRenderTexture(512,512);
     SetTextureFilter(frame.texture,TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(plate.texture,TEXTURE_FILTER_BILINEAR);
@@ -68,6 +69,26 @@ void Scene::load(Fonts& f){
         DrawRectangle(23,128*i+120,978,3,color);
     }
     EndTextureMode();
+    notice=LoadRenderTexture(512,704);
+    SetTextureFilter(notice.texture,TEXTURE_FILTER_BILINEAR);
+    BeginTextureMode(notice);
+    C print=rgb(0x1c3837),red=rgb(0x9f341f),stock=rgb(0xe8e0bf);
+    ClearBackground(stock);
+    DrawRectangle(19,20,474,87,red);
+    f.text(f.display,"CITY LOCKDOWN",256,20,80,stock,2,.5);
+    f.text(f.mono,"ORDER  17    23 MAR 2020",256,125,28,print,1,.5);
+    DrawCircle(256,313,128,print);
+    DrawCircle(256,310,119,stock);
+    DrawCircle(256,304,91,print);
+    DrawRectangle(181,294,150,67,stock);
+    for(int k=0;k<3;k++)DrawRectangle(194,304+k*16,124,4,print);
+    for(float x:{190.f,322.f})DrawLineEx({x,300},{256+(x-256)*1.38f,270},7,stock);
+    f.text(f.display,"MASK REQUIRED",256,460,68,print,1,.5);
+    f.text(f.bold,"WAIT BEHIND THE LINE",256,545,39,print,1,.5);
+    DrawRectangle(30,615,452,4,red);
+    f.text(f.mono,"NORTH TRANSIT AUTHORITY",256,636,25,red,1,.5);
+    for(int i=0;i<5000;i++)DrawRectangle(random()%512,random()%704,1+random()%4,1+random()%4,rgb(0x38342d,35));
+    EndTextureMode();
     BeginTextureMode(plate);
     ClearBackground(rgb(0x283434));
     DrawRectangleLinesEx({13,13,486,486},5,rgb(0xbcbda7));
@@ -78,7 +99,7 @@ void Scene::load(Fonts& f){
     EndTextureMode();
 }
 void Scene::close(){
-    for(auto rt:{photo,frame,feed,plate,signs})UnloadRenderTexture(rt);
+    for(auto rt:{photo,frame,feed,plate,signs,views[0],views[1],notice})UnloadRenderTexture(rt);
     UnloadTexture(noiseTex);UnloadShader(world);UnloadShader(post);
 }
 void Scene::label(V p,float w,float h){
@@ -173,7 +194,13 @@ void Scene::tunnel(){
         face(p,X*.003f,Y*.006f,rgb(0xb7c9b8));
     }
 }
+void Scene::poster(V p,V axis,float width){
+    rlEnd();rlSetTexture(notice.texture.id);rlBegin(RL_QUADS);
+    face(p,axis*(width*.5f),Y*(width*.6875f),rgb(0xffffff,252));
+    rlEnd();rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
+}
 void Scene::outside(){
+    poster({2.74f,.98f,.401f},X,.61f);
     box({2.83f,1.72f,-1.42f},2.53f,3.64f,3.3f,rgb(0x4b5a57));
     box({2.78f,3.57f,-1.32f},2.96f,.23f,3.94f,black);
     box({2.78f,3.47f,.57f},2.97f,.051f,.12f,yellow);
@@ -306,15 +333,27 @@ void Scene::human(V p,int style,float stride,float turn,bool monster){
             beam(eye+v(s*.043f,0,.024f),{s*.129f,.012f,.005f},.005f,.006f,black);
         }
     }
-    tube({0,.022f,.129f},{0,-.047f,.158f},.009f,skin,.022f,6);
-    box({0,-.051f,.152f},.051f,.013f,.022f,shade(skin,.81f));
+    tube({0,.022f,.129f},{0,-.036f,.153f},.009f,skin,.016f,6);
     if(monster){
         oval({0,-.105f,.136f},{.068f,.083f,.029f},black);
         for(int j=-4;j<=4;j++)tube({j*.012f,-.071f,.16f},{j*.012f,-.107f,.168f},.005f,rgb(0xded6bd),.001f);
     }else{
-        if(style%4==2)oval({0,-.126f,.084f},{.094f,.058f,.068f},hair);
-        oval({0,-.088f,.141f},{.042f,.009f,.008f},shade(skin,.52f));
-        box({0,-.087f,.15f},.068f,.003f,.002f,black);
+        // A folded cloth mask wraps from the nose to the ears.
+        C mask=rgb(style%3==1?0x839b92:0x9fc4c2,251);
+        for(float side:{-1.f,1.f}){
+            V nose={0,-.024f,.181f},chin={0,-.15f,.159f};
+            V edge={side*.109f,-.047f,.077f},low={side*.09f,-.119f,.073f};
+            V ridge={side*.068f,-.037f,.151f},fold={side*.058f,-.145f,.126f};
+            quad(nose,ridge,fold,chin,mask);quad(ridge,edge,low,fold,mask);
+            for(int j=1;j<4;j++){
+                float u=j*.22f;
+                V bend=Vector3Lerp(ridge,fold,u)+Z*.003f;
+                beam(Vector3Lerp(nose,chin,u)+Z*.003f,bend,.004f,.005f,shade(mask,.77f));
+                beam(bend,Vector3Lerp(edge,low,u)+Z*.003f,.004f,.005f,shade(mask,.77f));
+            }
+            beam(edge,{side*.127f,-.01f,.018f},.006f,.006f,mask);
+            beam(low,{side*.129f,-.031f,.012f},.005f,.006f,mask);
+        }
     }
     if(style%5==2)box({0,.009f,.158f},.02f,.004f,.004f,black);
     if(style%4==0 || style%4==3){
@@ -331,10 +370,53 @@ void Scene::booth(const Game& g){
     bool dark=g.danger() || g.incident==Incident::Blocked;
     box({0,.46f,.03f},3.2f,.92f,.17f,iron);
     box({0,2.36f,0},3.3f,.6f,.24f,enamel);
-    box({0,2.69f,1.05f},3.4f,.12f,2.4f,iron);
+    box({0,2.69f,2.48f},3.4f,.12f,5.2f,iron);
+    // Rear airlock, steel lockers, cork board and fluorescent tubes.
+    box({0,1.34f,4.92f},3.3f,2.7f,.13f,enamel);
+    box({0,.44f,.96f},3.18f,.88f,.16f,rubber);
+    for(int k=0;k<12;k++)box({0,.008f,.3f+k*.4f},3.2f,.03f,.395f,rgb(k%2?0x49504d:0x444c49));
+    for(float x:{-.65f,.65f})box({x,.027f,3.06f},.048f,.004f,3.57f,yellow);
+    box({0,1.13f,4.81f},1.39f,2.31f,.13f,black);
+    box({0,1.105f,4.72f},1.21f,2.19f,.1f,rgb(0x2e6959));
+    box({0,1.62f,4.648f},.73f,.51f,.08f,black);
+    box({0,1.62f,4.6f},.61f,.395f,.018f,rgb(0x517774));
+    for(int k=-2;k<=2;k++)box({k*.119f,1.62f,4.58f},.014f,.411f,.03f,metal);
+    box({0,1.04f,4.59f},1.16f,.075f,.064f,brass);
+    box({0,2.39f,4.74f},.72f,.108f,.19f,glow(0x84ffbd));
+    light({0,2.39f,4.62f},.97f,0x4dce97);
+    poster({1.103f,1.59f,4.83f},X*-1,.72f);
+    for(float x:{-1.52f,1.52f})for(int j=0;j<5;j++)
+        box({x,1.22f+j*.23f,4.83f},.062f,.052f,.025f,brass);
+    box({0,2.55f,3.38f},1.25f,.16f,.41f,rubber);
+    for(float z:{3.29f,3.47f})tube({-.56f,2.441f,z},{.56f,2.441f,z},.029f,glow(0xe4ffe3));
+    for(int i=0;i<3;i++){
+        float z=3.21f+.53f*i;
+        box({-1.38f,1.06f,z},.39f,2.13f,.516f,black);
+        box({-1.17f,1.08f,z},.045f,2.04f,.47f,i==1?rgb(0xcae0d1):enamel);
+        for(int k=0;k<6;k++)box({-1.142f,1.79f+.029f*k,z},.01f,.014f,.3f,black);
+        box({-1.122f,.96f,z+.143f},.072f,.157f,.038f,brass);
+    }
+    C cross=g.lockerUsed?iron:rgb(0xb72823);
+    box({-1.137f,1.43f,3.74f},.02f,.31f,.098f,cross);
+    box({-1.135f,1.43f,3.74f},.02f,.098f,.31f,cross);
+    box({1.39f,.47f,3.72f},.34f,.93f,1.51f,black);
+    box({1.354f,.97f,3.72f},.43f,.063f,1.6f,rgb(0x865637));
+    box({1.53f,1.65f,3.66f},.083f,1.02f,1.67f,rgb(0x926447));
+    for(int k=0;k<6;k++){
+        V a={1.47f,1.41f+.46f*(k%2),3.13f+.53f*(k/2)};
+        box(a,.02f,.372f,.306f,k==3?yellow:ivory);
+        for(int j=0;j<5;j++)box(a+v(-.011f,.088f-.034f*j,0),.006f,.009f,.231f,iron);
+        oval(a+v(-.024f,.15f,0),{.014f,.014f,.014f},rgb(0xb0311e));
+    }
+    for(int i=0;i<3;i++){
+        V p={1.3f,1.005f,3.26f+i*.163f};
+        tube(p,p+Y*.249f,.06f,ivory);
+        tube(p+Y*.234f,p+Y*.291f,.022f,brass);
+        tube(p+Y*.05f,p+Y*.14f,.061f,rgb(0x45817f));
+    }
     for(int s:{-1,1}){
         box({1.446f*s,1.57f,0},.32f,1.44f,.26f,enamel);
-        box({1.631f*s,1.4f,1.29f},.11f,2.8f,2.7f,iron);
+        box({1.631f*s,1.4f,2.46f},.11f,2.8f,5.2f,iron);
         for(float z:{.24f,.59f,.94f,1.29f})box({1.56f*s,1.44f,z},.069f,2.34f,.035f,black);
         box({1.248f*s,1.53f,.035f},.105f,1.13f,.18f,black);
         box({1.237f*s,1.53f,.115f},.064f,1.13f,.064f,metal);
@@ -516,7 +598,8 @@ void Scene::photograph(int style){
     rlEnd();rlDrawRenderBatchActive();rlSetTexture(0);rlEnableBackfaceCulling();
     EndShaderMode();EndMode3D();EndTextureMode();
 }
-void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
+void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv,int player){
+    view=player;
     cam=camera;t=clock;title=menu;halos.clear();
     float stride=0,turn=0;bool monster=false,visible=true;
     int style=7;
@@ -556,7 +639,8 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
             threats[count++]={e.pos.x,e.pos.z,e.core(),float(e.kind)};
         }
         if(count)SetShaderValueV(world,threatLoc,threats,SHADER_UNIFORM_VEC4,count);
-        Vector4 fx{float(count),f.arc/.36f,f.shot/.155f,float(g.save.night)};
+        const Agent& agent=view==1?f.partner:static_cast<const Agent&>(f);
+        Vector4 fx{float(count),agent.arc/.36f,agent.flashTime(),float(g.save.night)};
         SetShaderValue(world,fxLoc,&fx,SHADER_UNIFORM_VEC4);
     }
     Vector4 state{t,power,street?-1.f:menu||cctv?0.f:1.f,mode};
@@ -565,7 +649,7 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
     SetShaderValue(world,eyeLoc,&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,subLoc,&visitor,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,stateLoc,&state,SHADER_UNIFORM_VEC4);
-    BeginTextureMode(cctv?feed:frame);
+    BeginTextureMode(cctv?feed:view<0?frame:views[view]);
     ClearBackground(rgb(street?0x0b1827:0x56828a));
     BeginMode3D(cam);BeginShaderMode(world);rlDisableBackfaceCulling();
     rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
@@ -584,10 +668,11 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
     rlEnd();rlDrawRenderBatchActive();rlSetTexture(0);rlEnableDepthMask();
     EndBlendMode();rlEnableBackfaceCulling();EndShaderMode();EndMode3D();EndTextureMode();
 }
-void Scene::composite(R dest,float glitch){
+void Scene::composite(R dest,float glitch,int player){
+    Texture texture=player<0?frame.texture:views[player].texture;
     P fx={t,glitch};SetShaderValue(post,clockLoc,&fx,SHADER_UNIFORM_VEC2);
     BeginShaderMode(post);
-    DrawTexturePro(frame.texture,{0,0,1600,-900},dest,{},0,WHITE);
+    DrawTexturePro(texture,{0,0,float(texture.width),-900},dest,{},0,WHITE);
     EndShaderMode();
 }
 }

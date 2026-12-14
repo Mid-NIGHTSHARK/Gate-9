@@ -125,6 +125,10 @@ void Game::decide(bool yes,bool timeout){
     infect(correct?(v.clean()?-1:-2):yes?(v.mimic()?21:11):6);
     if(correct){
         field.charge=std::min(100,field.charge+50);
+        if(field.duo){
+            field.partner.charge=std::min(100,field.partner.charge+50);
+            field.partner.health=std::min(100,field.partner.health+8);
+        }
         field.health=std::min(100,field.health+8);
         if(v.memory>0 && yes)field.pack[Med]=std::min(5,field.pack[Med]+1);
         message("Patrol   /   HP "+std::to_string(field.health)+"    ARC "+std::to_string(field.charge)+"%");
@@ -202,9 +206,9 @@ void Game::tick(float dt){
                 if(ready(i))cue(Chime);
             }
         }
-        left-=dt;
+        if(!freeMode)left-=dt;
         if(left<=0)decide(false,true);
-        else if(left<8 && int(left)!=int(left+dt))cue(Buzz);
+        else if(!freeMode && left<8 && int(left)!=int(left+dt))cue(Buzz);
     }else if(phase==Phase::Leave && age>=3.2f){
         age=0;scan={};showPass=false;verdict.clear();
         if(index+1<int(line.size())){
@@ -214,7 +218,11 @@ void Game::tick(float dt){
                 incident=Incident::Tail;threat=2.97f;intruder=(person().style+9)%20;
             }
         }
-        else phase=Phase::Clear;
+        else if(freeMode){
+            Game fresh;Save next=save;next.seed+=701;fresh.begin(next);
+            line=std::move(fresh.line);save.seed=next.seed;
+            index=0;admitted={};phase=Phase::Walk;
+        }else phase=Phase::Clear;
         dispatch();
     }else if(phase==Phase::Clear && incident==Incident::Quiet && defended && traced){
         screen=save.cash<0?Screen::Fired:save.night==nights?Screen::Won:Screen::Shop;

@@ -84,11 +84,15 @@ void App::store(Save s){
     if(out)std::filesystem::rename(temp,path,ec);
     saveError=!out || bool(ec);
 }
-void App::begin(Save s){
-    store(s);g.begin(s,medals);notebook=training=false;paused=manual=doorClick=false;crossing=0;zoom=yaw=pitch=tween=entry=0;
+void App::begin(Save s,bool write){
+    walking=briefing=false;
+    chapterStart=s;
+    if(write)store(s);
+    g.begin(s,medals);g.setDuo(twoPlayers);notebook=training=false;paused=manual=doorClick=false;crossing=0;zoom=yaw=pitch=tween=entry=0;
 }
 void App::endless(){
     g.survival(uint32_t(GetRandomValue(1,2147483646)),medals);
+    g.setDuo(twoPlayers);walking=briefing=false;
     paused=manual=notebook=doorClick=false;
     crossing=.24f;cam={};
 }
@@ -97,13 +101,13 @@ void App::close(){
     audio.close();UnloadRenderTexture(canvas);scene.close();fonts.close();CloseWindow();
 }
 void App::syncCursor(){
-    bool grab=g.screen==Screen::Duty && g.deployed && !paused && !manual && !notebook && !test;
+    bool grab=g.screen==Screen::Duty && (g.deployed || walking) && !briefing && !paused && !manual && !notebook && !test;
     if(grab==captured)return;
     if(grab)DisableCursor();else EnableCursor();
     captured=grab;click=false;
 }
 bool App::streetFeed()const{
-    return g.screen==Screen::Duty && !g.deployed && !g.splitFeed() && g.incident==Incident::Quiet &&
+    return g.screen==Screen::Duty && !walking && !briefing && !g.deployed && !g.splitFeed() && g.incident==Incident::Quiet &&
         !(tween>0 && g.phase==Phase::Inspect && !g.closed) && !paused && !manual;
 }
 void App::update(const Input* scripted){
@@ -113,17 +117,20 @@ void App::update(const Input* scripted){
     mouse=(GetMousePosition()-P{viewport.x,viewport.y})/scale;
     dt=std::min(GetFrameTime(),.075f);
     hover=false;click=IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    if((IsKeyPressed(KEY_F2) || (IsGamepadAvailable(0) && IsGamepadButtonPressed(0,GAMEPAD_BUTTON_MIDDLE_RIGHT)))
+        && (g.screen==Screen::Title || g.screen==Screen::Duty))join();
     if(IsKeyPressed(KEY_F11))ToggleBorderlessWindowed();
     if(IsKeyPressed(KEY_M))audio.muted=!audio.muted;
     if(IsKeyPressed(KEY_ESCAPE)){
-        if(notebook)notebook=false;
+        if(briefing){briefing=false;g.screen=Screen::Title;}
+        else if(notebook)notebook=false;
         else if(manual)manual=false;
         else if(g.screen==Screen::Duty)paused=!paused;
         else if(g.screen==Screen::Title)quit=true;
     }
-    if(IsKeyPressed(KEY_TAB) && !manual && !paused && (g.screen==Screen::Duty || g.screen==Screen::Title))
+    if(!briefing && IsKeyPressed(KEY_TAB) && !manual && !paused && (g.screen==Screen::Duty || g.screen==Screen::Title))
         notebook=!notebook;
-    if(!notebook && IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
+    if(!briefing && !notebook && IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
         manual=!manual;fieldGuide=g.deployed && g.screen==Screen::Duty;
     }
     if(!IsWindowFocused() && !test && g.screen==Screen::Duty)paused=true;
@@ -137,7 +144,7 @@ void App::update(const Input* scripted){
     const bool interact=scripted?scripted->pressed:IsKeyPressed(KEY_E);
     bool leave=interact || doorClick;
     doorClick=false;
-    if(!paused && !manual && !notebook){
+    if(!briefing && !paused && !manual && !notebook){
         clock+=dt;entry+=dt;crossing=std::max(0.f,crossing-dt);
         if(duty && wasOutside && (!test || scripted)){
             Input i;
@@ -145,7 +152,7 @@ void App::update(const Input* scripted){
             i.side=int(IsKeyDown(KEY_D))-int(IsKeyDown(KEY_A));
             P delta=(changed || crossing>.16f)?P{}:GetMouseDelta();
             i.lookX=delta.x*.0025f;i.lookY=-delta.y*.0025f;
-            i.sprint=IsKeyDown(KEY_LEFT_SHIFT)||IsKeyDown(KEY_RIGHT_SHIFT);
+            i.sprint=IsKeyDown(KEY_LEFT_SHIFT)||(!g.field.duo && IsKeyDown(KEY_RIGHT_SHIFT));
             i.fire=!changed && crossing<=.16f && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
             i.interact=IsKeyDown(KEY_E);i.pressed=interact;
             i.vent=IsKeyPressed(KEY_R);i.burst=IsKeyPressed(KEY_Q);
@@ -155,9 +162,14 @@ void App::update(const Input* scripted){
             for(int slot=0;slot<Items;slot++)if(IsKeyPressed(KEY_ONE+slot))i.item=slot;
             Place before=g.field.room;
             i.again=IsKeyPressed(KEY_F);
-            g.patrol(dt,scripted?*scripted:i);
+            i.contract=IsKeyPressed(KEY_T);
+            float wheel=GetMouseWheelMove();
+            i.cycle=IsKeyPressed(KEY_G) || wheel<0?1:wheel>0?-1:0;
+            g.patrol(dt,scripted?*scripted:i,g.field.duo?partnerInput():Input{});
             if(before!=g.field.room)crossing=.24f;
             click=false;
+        }else if(duty && !wasOutside && (walking || IsKeyPressed(KEY_B) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_S)) && !g.danger()){
+            walkCabin(interact);
         }else if(duty && !wasOutside && leave && g.canLeave()){
             g.deploy();
         }else if(duty && !wasOutside){
@@ -168,22 +180,30 @@ void App::update(const Input* scripted){
             }
             zoom=std::clamp(zoom+GetMouseWheelMove()*2.8f,0.f,26.f);
             if(IsKeyPressed(KEY_R) || IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE))zoom=pitch=yaw=0;
+            if(g.field.duo && !test){
+                const int keys[]={KEY_I,KEY_J,KEY_K,KEY_L,KEY_SLASH};
+                const int buttons[]={GAMEPAD_BUTTON_RIGHT_FACE_DOWN,GAMEPAD_BUTTON_RIGHT_FACE_LEFT,
+                    GAMEPAD_BUTTON_RIGHT_FACE_UP,GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,GAMEPAD_BUTTON_LEFT_TRIGGER_1};
+                for(int k=0;k<5;k++)if(IsKeyPressed(keys[k]) ||
+                    (IsGamepadAvailable(0) && IsGamepadButtonPressed(0,buttons[k])))g.use(k==4?Lever:k);
+            }
             g.tick(dt);
             if(g.danger())zoom=pitch=yaw=0;
             tween=std::clamp(tween+dt*(g.showPass && g.phase==Phase::Inspect?5:-7),0.f,1.f);
             if(g.screen==Screen::Shop){Save next=g.save;next.night++;store(next);}
         }
     }
-    record();
+    if(!g.freeMode)record();
     if(wasOutside!=g.deployed){
+        walking=false;
         syncCursor();
         click=false;entry=0;zoom=yaw=pitch=0;cam={};crossing=.24f;
     }
     if(g.deployed && (duty || g.screen==Screen::Fallen)){
-        const auto& f=g.field;
-        V eye={f.player.x,f.eye(),f.player.z};
-        V dir={f.ahead().x*cosf(f.pitch),sinf(f.pitch),f.ahead().z*cosf(f.pitch)};
-        cam={eye,eye+dir,Y,71+7*sinf(PI*f.dash/.28f)-14*sinf(PI*f.finisher/.53f),CAMERA_PERSPECTIVE};
+        cam=fieldCamera(g.field);
+    }else if(walking && duty){
+        V eye{cabin.x,1.62f+.019f*sinf(pace),cabin.z};
+        cam={eye,eye+v(sinf(yaw)*cosf(pitch),sinf(pitch),-cosf(yaw)*cosf(pitch)),Y,68,CAMERA_PERSPECTIVE};
     }else if(g.screen==Screen::Title || g.screen==Screen::Won || g.screen==Screen::Fired || g.screen==Screen::Shop){
         V eye={-.22f+.08f*sinf(clock*.27f),1.40f,6.41f};
         cam={eye,eye+v(-.198f,.037f,-1.f),Y,52,CAMERA_PERSPECTIVE};
@@ -201,7 +221,11 @@ void App::update(const Input* scripted){
 void App::render(){
     bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten && g.screen!=Screen::Fallen;
     if(g.screen==Screen::Duty && !g.deployed && tween>0)scene.photograph(g.person().style);
-    scene.draw(g,clock,cam,outside);
+    bool split=g.deployed && g.field.duo && g.screen==Screen::Duty;
+    if(split){
+        scene.draw(g,clock,cam,false,false,0);
+        scene.draw(g,clock,fieldCamera(g.field.partner),false,false,1);
+    }else scene.draw(g,clock,cam,outside);
     if(!outside && g.warning())scene.draw(g,clock,Camera{{1.55f,3.2f,0},{0,1,-4},Y,55,CAMERA_PERSPECTIVE},false,true);
     else if(!outside && !g.deployed && g.splitFeed()){
         scene.draw(g,clock,Camera{{.49f,1.88f,.16f},{0,1.52f,-1.25f},Y,33,CAMERA_PERSPECTIVE},false,true);
@@ -213,13 +237,21 @@ void App::render(){
         scene.draw(g,clock,Camera{eye,aim,Y,49,CAMERA_PERSPECTIVE},false,true);
     }
     BeginTextureMode(canvas);ClearBackground(BLACK);
-    scene.composite({0,0,1600,900},outside?0:g.deployed?g.field.damage*.17f:g.noise+(g.danger()?.17f:0));
-    if(notebook)journal();
+    if(split){
+        for(int id=0;id<2;id++)scene.composite({800.f*id,0,800,900},0,id);
+    }else scene.composite({0,0,1600,900},outside?0:g.deployed?g.field.damage*.17f:g.noise+(g.danger()?.17f:0));
+    if(briefing)chapter();
+    else if(notebook)journal();
     else if(manual)guide();
     else if(paused)pause();
     else switch(g.screen){
         case Screen::Title:title();break;
-        case Screen::Duty:if(g.deployed)fieldHud();else hud();break;
+        case Screen::Duty:
+            if(split){splitHud(0);splitHud(1);rect(798,0,4,900,ink);}
+            else if(g.deployed)fieldHud();
+            else if(walking)cabinHud();
+            else hud();
+            break;
         case Screen::Shop:shop();break;
         default:ending();break;
     }
@@ -299,6 +331,20 @@ int main(int argc,char** argv){
         app.g.patrol(2.1f,{});
         for(int i=0;i<42;i++)app.g.patrol(.03f,{});
         shot("crossing");
+        app.begin({42});app.briefing=true;shot("chapter");
+        app.freePlay();app.yaw=PI;app.cabin={0,1.78f};shot("cabin");
+        app.cabin={0,4.04f};doorPress();
+        if(!app.g.deployed || app.walking)return 25;
+        app.g.spawn({-.81f,-1.91f},Kind::Walker);
+        app.g.spawn({.92f,-2.52f},Kind::Brute);
+        app.g.spawn({2.47f,-1.84f},Kind::Runner);
+        app.g.spawn({-2.67f,-3.35f},Kind::Siren);
+        app.g.field.noteTime=0;app.g.field.device=Emitter::Frost;
+        app.g.field.pitch=-.13f;shot("infected");
+        app.join();app.g.field.partner.device=Emitter::Flare;
+        app.g.field.partner.yaw=-.39f;shot("duo");
+        app.join();verifyReturn();app.restore();
+        if(!app.checkpoint || app.checkpoint->seed!=42 || app.checkpoint->night!=1)return 26;
         app.begin({77});doorPress();verifyReturn();
         app.begin({77,3});app.g.index=1;
         shot("dispatch");

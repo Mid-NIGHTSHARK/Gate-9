@@ -5,6 +5,11 @@ bool Game::train(int i){
     if(i%2 && !trained(i-1))return false;
     save.points--;save.skills|=1<<i;cue(Chime);return true;
 }
+void Game::sandbox(uint32_t seed){
+    Save s{seed,3};s.skills=(1<<Skills)-1;s.stock={4,4,4};
+    begin(s);freeMode=true;strayAt=eventAt=-1;
+    field.say("Open patrol   /   T for dispatch   F for waves");
+}
 void Game::survival(uint32_t seed,int medals){
     Save s{seed,3};s.skills=(1<<Skills)-1;begin(s,medals);
     deploy();assign(Call::Defense);
@@ -75,13 +80,17 @@ void Game::planCase(){
     auto& f=field;
     f.mission=Case::Passes;f.destination=Street;f.stage=0;f.escort=false;
     f.subject=f.carrier;
-    if(save.night==1)return;
+    if(!freeMode && save.night==1)return;
     unsigned roll=save.seed/5+save.night*37u;
     for(int i=0;i<3;i++){
         if(!admitted[i] && line[i].clean()){f.subject=i;roll+=3;break;}
         if(admitted[i] && line[i].clean())f.subject=i;
     }
-    if(save.night==7){f.mission=Case::Source;f.destination=Metro;}
+    if(freeMode){
+        f.mission=Case(1+contracts%3);
+        f.destination=Place(1+(contracts+save.seed)%4);
+        ++contracts;
+    }else if(save.night==7){f.mission=Case::Source;f.destination=Metro;}
     else{
         f.mission=Case(1+(roll+save.infection/20)%3);
         if(!admitted[f.subject] && line[f.subject].clean())f.mission=Case::Missing;
@@ -104,6 +113,10 @@ void Game::completeCase(){
 void Game::travel(Place next){
     auto& f=field;
     Place old=f.room;
+    if(f.raid){
+        f.enemies.clear();f.raid=false;
+        f.say("Lost them in the stairwell");
+    }
     if(f.onSite()){
         if(f.stageDone() && f.enemies.empty() && next==Street){
             if(f.escort && (f.survivor-f.player).length()>2.9f){f.say("Wait here for your survivor",1);return;}
@@ -117,6 +130,7 @@ void Game::travel(Place next){
     f.player=back?entrance[old]:Ground{0,.2f};
     if(back)f.player.x*=.65f;
     f.yaw=back?(next==Street?3.14159f:0):0;f.pitch=-.06f;
+    regroup();
     f.scanning=-1;f.progress=f.shot=f.arc=f.dash=f.dome=f.nova=f.pulseVisual=f.doorBuffer=f.finisher=0;
     f.bursts.clear();f.doorGrace=.7f;f.still=0;cue(Clank);
     if(next>=Archive){
@@ -140,6 +154,15 @@ bool Game::explore(float dt,const Input& in){
         f.looted[f.room]|=1<<id;
         f.pack[item]=std::min(5,f.pack[item]+(trained(Salvager)?2:1));
         f.say(string("Recovered    /    ")+itemName[item]);cue(Chime);
+        if(freeMode && f.finished && f.room!=Street && !f.raid){
+            f.raid=true;
+            spawn({-6,f.player.z+7},Kind::Runner);
+            spawn({5,f.player.z+10},f.room==Hospital?Kind::Brute:Kind::Walker);
+            if(save.infection>=40 || f.room>=Archive)spawn({0,f.player.z+14},Kind::Siren);
+            for(auto& e:f.enemies)e.stagger=1.4f;
+            f.say("The case was wired. They're in the stairwell.",3);
+            cue(Howl);
+        }
     }
     if(!f.interiorCase())return false;
     if(!f.atObjective() || f.stageDone() || !in.interact){

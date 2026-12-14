@@ -29,20 +29,25 @@ void App::title(){
         float x=106+(wear()%int(width+size*.47f)),y=212+wear()%188;
         rect(x,y,1+wear()%4,1+wear()%2,rgb(0x081515,wear()%76));
     }
-    float y=469;
+    float y=423;
+    auto story=[&](Save save){begin(save,false);briefing=true;};
     if(checkpoint){
-        if(button({112,y,362,60},"Continue night "+two(checkpoint->night),true) || IsKeyPressed(KEY_ENTER)){begin(*checkpoint);return;}
-        y+=69;
+        if(button({112,y,362,56},"Continue story   /   Night "+two(checkpoint->night),true) || IsKeyPressed(KEY_ENTER)){story(*checkpoint);return;}
+        y+=64;
     }
-    if(button({112,y,362,60},"New shift",!checkpoint) || (!checkpoint && IsKeyPressed(KEY_ENTER))){
-        begin({uint32_t(GetRandomValue(1,2147483646))});return;
+    if(button({112,y,362,56},"Story mode",!checkpoint) || (!checkpoint && IsKeyPressed(KEY_ENTER))){
+        story({uint32_t(GetRandomValue(1,2147483646))});return;
     }
-    if(button({112,y+69,362,60},"Endless survival")){endless();return;}
-    if(button({112,y+138,362,60},"Field manual")){manual=true;fieldGuide=false;}
-    if(button({112,y+207,362,60},"Quit"))quit=true;
+    if(button({112,y+64,362,56},"Free mode")){freePlay();return;}
+    if(button({112,y+128,362,56},"Endless survival")){endless();return;}
+    if(button({112,y+192,362,56},"Field manual")){manual=true;fieldGuide=false;}
+    if(button({112,y+256,362,56},"Quit"))quit=true;
+    rect(898,660,610,138,alpha(ink,.92f));
+    if(button({912,672,582,57},twoPlayers?"F2    Local co-op    /    2 players":"F2    Add a second player",twoPlayers))join();
+    mono(twoPlayers?"Shared desk   /   Split-screen patrols":"One keyboard or a controller for P2",937,750,21,muted);
     if(hit({107,824,365,48}) && click){notebook=true;click=false;}
     mono("[TAB]   SERVICE RECORD",112,835,20,sea,0,2);
-    mono("23:47    +    NIGHT WATCH",1493,835,20,muted,1,2);
+    mono("LOCKDOWN    /    MARCH 2020",1493,835,20,muted,1,2);
 }
 void App::screenTitle(const string& category,const string& name){
     rect(0,0,1600,900,rgb(0x050c0f,208));
@@ -65,6 +70,7 @@ void App::guide(){
     }
     mono(fieldGuide?"1 Med    2 Nova    3 Dome    V Takedown    X Overdrive    TAB Pack":"Correct  +$16     Wrong denial or timeout  -$24     Bad entry  -$30 / -$35",281,667,21,muted);
     mono(fieldGuide?"F starts waves. During escort, F calls stop or run. Look at the copy to freeze it.":"Last Bus    Match the ticket (1) to a caller (2). A picks window, D picks rear.",281,700,21,amber);
+    mono(fieldGuide?"G Cycle    T Free dispatch    F Waves    F2 Co-op    P2 IJKL + arrows, U fire":"B Walk cabin    E Street    F2 Co-op    P2 I J K L for tools, / shutter",281,730,19,muted);
     if(button({280,763,324,62},"Back",true)||IsKeyPressed(KEY_ENTER))manual=false;
     if(button({981,763,339,62},fieldGuide?"Booth controls":"Street controls"))fieldGuide=!fieldGuide;
     mono(fieldGuide?"H   /   Close manual":"E   /   Leave booth",795,782,20,paper,.5);
@@ -94,7 +100,14 @@ void App::journal(){
         mono("ENDLESS BEST     "+two(best)+"  WAVES",283,690,23,amber);
     }else{
         mono("CITY INFECTION  "+num(g.save.infection)+"%      RESCUED  "+num(g.save.rescued)+"      TAPES  "+num((g.save.secrets&1)+(g.save.secrets>>1))+"/2",282,273,23,amber);
-        for(int i=0;i<nights;i++){
+        if(g.freeMode){
+            bold("FREE PATROL",282,326,30,amber);
+            bold("T    Take a city call from the street",282,392,26,paper);
+            bold("F    Request a wave defense",282,441,26,paper);
+            bold("G    Cycle UV, Frost and Flare",282,490,26,paper);
+            bold("Use Flare on a frozen copy to shatter the group.",282,539,24,sea);
+            bold("Indoor supplies attract hunters. Escape or fight.",282,588,24,coral);
+        }else for(int i=0;i<nights;i++){
             float y=326+45*i;bool found=g.save.clues&(1<<i);
             mono(two(i+1),282,y,21,found?sea:muted);
             bold(found?evidence[i]:i==g.save.night-1?"Close the city call to recover evidence.":"Sealed",334,y-2,21,found?paper:muted);
@@ -137,11 +150,19 @@ void App::shop(){
     if(button({280,755,352,67},training?"Headquarters":"Training   +"+num(g.save.points)))training=!training;
     mono(training?"I unlocks II":"Gear lasts this run",802,774,21,muted,.5);
     if(button({969,755,351,67},"Start night "+two(n),true)||IsKeyPressed(KEY_ENTER)){
-        Save next=g.save;next.night++;begin(next);
+        Save next=g.save;next.night++;begin(next);briefing=!test;
     }
 }
 void App::ending(){
     bool won=g.screen==Screen::Won,breach=g.screen==Screen::Eaten,fallen=g.screen==Screen::Fallen;
+    if(g.freeMode){
+        screenTitle("GATE 09    /    FREE MODE","OFF DUTY");
+        bold(num(g.field.kills)+" copies cleared     /     "+num(g.save.rescued)+" residents rescued",282,335,32,paper);
+        mono("Your story checkpoint is unchanged.",282,420,22,muted);
+        if(button({280,716,361,67},"New patrol",true)||IsKeyPressed(KEY_ENTER))freePlay();
+        if(button({655,716,309,67},"Return to title"))g.screen=Screen::Title;
+        return;
+    }
     bool endlessRun=g.field.endless;
     string name=endlessRun?"LAST STAND":fallen?"PATROL LOST":won?g.outcome():breach?"SIGNAL LOST":"DISMISSED";
     screenTitle(endlessRun?"GATE 09    /    ENDLESS":fallen?"CITY DISPATCH    /    NO RESPONSE":won?"06:00    /    DUTY COMPLETE":breach?"EMERGENCY    /    BREACH":"PAYROLL    /    NEGATIVE BALANCE",name);
@@ -151,9 +172,16 @@ void App::ending(){
         breach?"Close the shutter when power fails. Wait for the all-clear.":"Compare all four readings before you stamp the pass.",280,358,25,muted);
     mono(endlessRun?"DOWN   "+num(g.field.kills)+"     /     BEST   "+num(best):"CITY   "+num(g.save.infection)+"%     /     ERRORS   "+two(g.save.errors)+"     /     RESCUED   "+two(g.save.rescued),280,486,24,paper);
     head(endlessRun?num(g.field.wavesCleared)+" WAVES":dollars(g.save.cash),275,527,108,won?sea:coral);
+    if(won){
+        string response=g.save.secrets==3 && g.save.infection<35?
+            "Lena signs off. On the tape, her sister finishes the sentence.":
+            g.save.rescued>=3?"Lena reads out the convoy list. Her sister answers from the last seat.":
+            "At dawn the radio rings again. Two voices ask for Lena.";
+        bold(response,282,422,25,amber);
+    }
     if(button({280,716,361,67},endlessRun?"Play again":won?"New shift":"Retry night",true)||IsKeyPressed(KEY_ENTER)){
         if(endlessRun)endless();
-        else begin(won || !checkpoint?Save{uint32_t(GetRandomValue(1,2147483646))}:*checkpoint);
+        else{begin(won || !checkpoint?Save{uint32_t(GetRandomValue(1,2147483646))}:*checkpoint,false);briefing=true;}
     }
     if(button({655,716,309,67},"Return to title"))g.screen=Screen::Title;
 }
@@ -334,12 +362,12 @@ void App::toolbar(){
     rect(0,0,1600,77,rgb(0x061013,218));
     logo(40,27,22,amber);
     mono("GATE 09",98,22,27,paper,0,1);
-    mono("NIGHT  "+two(g.save.night)+" / 07",296,24,23,muted);
+    mono(g.freeMode?"FREE MODE":"NIGHT  "+two(g.save.night)+" / 07",296,24,23,muted);
     mono("FILE  "+two(g.index+1)+" / "+two(g.line.size()),554,24,23,muted);
     bool urgent=g.phase==Phase::Inspect && g.left<=8;
-    mono(g.phase==Phase::Inspect?"00:"+two(int(ceilf(g.left))):"--:--",837,18,32,urgent?coral:amber,.5);
+    mono(g.freeMode?"OPEN":g.phase==Phase::Inspect?"00:"+two(int(ceilf(g.left))):"--:--",837,18,32,urgent?coral:amber,.5);
     mono(dollars(g.save.cash),1088,20,29,g.save.cash<0?coral:sea,1);
-    if(g.phase==Phase::Inspect)rect(0,75,1600*sat(g.left/g.limit()),3,urgent?coral:amber);
+    if(!g.freeMode && g.phase==Phase::Inspect)rect(0,75,1600*sat(g.left/g.limit()),3,urgent?coral:amber);
     if(paused || manual)return;
     if(hit({1175,12,231,54})){
         rect(1175,12,231,54,alpha(paper,.12f));if(click){manual=true;fieldGuide=false;click=false;}
@@ -363,9 +391,18 @@ void App::equipment(){
 }
 void App::hud(){
     toolbar();
+    if(!paused && !manual && !g.danger() && !g.closed){
+        rect(1291,696,285,45,alpha(ink,.87f));
+        bold("[B]  Walk cabin",1315,704,24,paper);
+        if(hit({1291,696,285,45}) && click){walkCabin(false);return;}
+    }
     if(g.canLeave() && !manual && !paused && (test || crossing<=0)){
         string label=g.field.interrupted?"[E]  Resume patrol":g.hasWork()?"[E]  Respond":"[E]  Leave booth";
         if(button({1291,749,285,52},label,g.hasWork())){doorClick=true;return;}
+    }
+    if(g.field.duo && !g.splitFeed() && g.reportTime<=0){
+        rect(38,77,666,33,alpha(ink,.95f));
+        mono("P2   I Pass   J Radio   K UV   L Heat   / Shutter",54,81,19,sea);
     }
     if(streetFeed())radioCall();
     if(g.phase==Phase::Inspect && !g.danger() && !g.closed){
@@ -481,9 +518,11 @@ void App::radioCall(){
     mono("INFECTION   "+num(g.save.infection)+"%     [TAB] LOG",59,419,19,g.save.infection>=45?coral:amber);
     string title=f.interiorCase()?caseTitle[int(f.mission)]:work?(trace?"Trace passes":"Street defense"):g.traced?"Calls complete":g.defended?"Waiting for file 03":"Awaiting first crossing";
     string progress=f.interiorCase()?"":trace?num(f.contactsCleared())+"/3":work?num(f.wave)+"/"+num(f.rounds):num(g.defended+g.traced)+"/2";
+    if(g.freeMode && !work){title="Open patrol";progress="";}
     bold(title,59,300,26,accent);
     mono(progress,386,300,24,accent,1);
     string detail=work?g.caseNote():g.traced?"All contacts accounted for":g.defended?"Dispatch is checking the log":"Stamp a pass or patrol early";
+    if(g.freeMode && !work)detail="T Dispatch    /    F Waves";
     if(work && f.interrupted)detail=f.enemies.empty()?"Call paused at the door":num(f.enemies.size())+" mimics at the crossing";
     mono(detail,59,339,19,paper);
     mono(f.guarding()?"E   /   Escort to the bus":f.interiorCase()?"E   /   Follow amber marker":work?(trace?"Hold E near each contact":"Clear the street with UV"):"E  /  Rear door",59,373,18,muted);
@@ -567,14 +606,15 @@ void App::fieldHud(){
     if(f.interiorCase())ping(f.objective(),amber,6);
     if(f.onSite() && f.escort)ping(f.survivor,sea,5);
     if(f.room==Street && f.medkit)ping(supplies,rgb(0x5be858),4);
-    if(trace && !f.interiorCase())for(int i=0;i<3;i++)if(!(f.scanned&(1<<i)))ping(f.sites[i],amber,5);
+    if(trace && f.mission==Case::Passes)for(int i=0;i<3;i++)if(!(f.scanned&(1<<i)))ping(f.sites[i],amber,5);
     for(auto& e:f.enemies)ping(e.pos,tint(e),e.windup?8:5);
     DrawTriangle({1456,133},{1449,151},{1463,151},WHITE);
     rect(36,37,455,111,rgb(0x081317,220));rect(36,37,5,111,amber);
-    mono(f.endless?"ENDLESS   /   BEST "+num(best):"NIGHT "+two(g.save.night)+"    /    "+(f.room==Street?locations[g.save.night-1]:placeName[f.room]),62,52,21,amber,0,1);
+    mono(f.endless?"ENDLESS   /   BEST "+num(best):(g.freeMode?string("FREE"):"NIGHT "+two(g.save.night))+"    /    "+(f.room==Street?locations[g.save.night-1]:placeName[f.room]),62,52,21,amber,0,1);
     string task;
     if(f.guarding())task="Protect "+g.line[0].name;
     else if(f.interiorCase())task=f.action();
+    else if(f.raid)task="Ambush    /    "+num(f.enemies.size())+" left";
     else if(f.finished)task=f.job==Call::Patrol?"Street patrol":"Sector clear";
     else if(f.delay>0)task="Wave "+num(f.wave+1)+" in "+num(int(ceilf(f.delay)))+"s";
     else if(f.wave || f.rounds)task="Wave "+num(f.wave)+(f.endless?"":" / "+num(f.rounds))+"     Hostiles  "+num(f.enemies.size());
@@ -639,7 +679,9 @@ void App::fieldHud(){
     else if(f.finisherTarget()>=0)hint="[V]   Core takedown   /   +35 arc";
     else if(f.atKit())hint="[E]  Use medical cache";
     else if(f.interiorCase() && f.enemies.empty())hint=f.action()+(f.onSite() && !f.stageDone()?"    /    Hold E at the marker":"    /    E at the door");
+    else if(f.raid)hint="Escape to the exit or clear the room for a bonus";
     else if(f.finished && f.room!=Street)hint="Search blue cases    /    Return to exit";
+    else if(f.finished && g.freeMode)hint="[T]   Dispatch      [F]   Waves      [E]   Interact";
     else if(f.finished)hint=f.atDoor()?(g.defended?"[F]  Extra waves":g.disputed()?"[E]  Check ticket    [F]  Skip escort and fight":"[F]  Start defense early"):"Return to the green door";
     else if(target>=0 && (f.sites[target]-f.player).length()<2.6f)hint="Hold [E]  Scan resident";
     else if(target>=0 && f.enemies.empty())hint="Approach the marked resident and hold [E]";
@@ -661,14 +703,14 @@ void App::fieldHud(){
     mono("[1] Med "+num(f.pack[Med])+"   [2] Nova "+num(f.pack[Nova])+"   [3] Dome "+num(f.pack[Shield])+"   [TAB] Pack",800,842,18,paper,.5);
     string abilities=f.focus?"OVERDRIVE  "+num(int(ceilf(f.focus)))+"s":g.trained(Lens)?"[X] Overdrive":"R Refill   H Guide";
     if(f.dome)abilities+=(f.domePos-f.player).length()<3.5f?"    SHIELDED":"    OUTSIDE DOME";
-    mono(abilities,800,757,18,sea,.5);
+    mono("[G] Cycle    "+abilities,800,757,18,sea,.5);
     if(f.finisher){
         float h=54*sinf(f.finisher*PI/.53f);
         rect(0,0,1600,h,BLACK);rect(0,900-h,1600,h,BLACK);
     }
     rect(1202,777,370,98,alpha(ink,.62f));
     mono("ARC   "+num(f.charge)+"%",1220,797,21,ice);
-    bold("UV   "+two(f.cells),1556,779,40,paper,1);
+    bold(string(deviceNames[int(f.device)])+"  "+two(f.cells),1556,784,34,paper,1);
     for(int j=0;j<16;j++)rect(1220+21*j,831,17,8,j<f.cells?ice:alpha(muted,.26f));
     rect(1220,854,332,5,alpha(muted,.33f));
     rect(1220,854,3.32f*f.charge,5,ice);

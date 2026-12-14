@@ -60,7 +60,7 @@ struct Enemy {
     int hp=2,maxHp=2;
     float stagger=0,flash=0,attack=.6f,age=0,angle=0;
     Ground aim{};
-    float windup=0,lunge=0;
+    float windup=0,lunge=0,chill=0;
     bool hunter=false,shadow=false,frozen=false;
     bool warden=false,enraged=false,choir=false,source=false;
     bool boss()const{return warden || choir || source;}
@@ -82,9 +82,26 @@ struct Link {Ground pos;float height;};
 struct Input {
     float forward=0,side=0,lookX=0,lookY=0;
     bool sprint=false,fire=false,burst=false,vent=false,interact=false,pressed=false,again=false,dash=false,chain=false,focus=false,finish=false;
-    int item=-1;
+    int item=-1,cycle=0;
+    bool contract=false;
 };
-struct Field {
+enum class Emitter { UV, Frost, Flare };
+constexpr const char* deviceNames[]={"UV","FROST","FLARE"};
+struct Agent {
+    Ground player{0,1.6f},impact{},drift{};
+    float yaw=0,pitch=-.06f,walk=0,motion=0,step=0;
+    float shot=0,impactY=0,hit=0,vent=0,damage=0,revive=0;
+    float dash=0,cooldown=0,arc=0,critical=0,focus=0;
+    Emitter device=Emitter::UV;
+    int charge=50,health=100,cells=16;
+    std::vector<Link> links;
+    float recovery()const{return device==Emitter::UV?.155f:device==Emitter::Frost?.48f:.68f;}
+    float flashTime()const{return shot/(recovery()*(focus?.55f:1.f));}
+    Ground ahead()const{return {std::sin(yaw),-std::cos(yaw)};}
+    Ground right()const{return {std::cos(yaw),std::sin(yaw)};}
+    float eye()const{return 1.58f+.031f*std::sin(walk)*motion;}
+};
+struct Field : Agent {
     Call job=Call::Patrol;
     Case mission=Case::Passes;
     Place room=Street,destination=Street;
@@ -97,7 +114,7 @@ struct Field {
     bool pursuit()const{return guarding() || transit==Transit::Decoy;}
     int stage=0,subject=0,wavesCleared=0;
     Ground survivor{},domePos{},novaPos{},stillPos{},finisherPos{};
-    float dome=0,nova=0,focus=0,finisher=0,still=0;
+    float dome=0,nova=0,still=0;
     int dodges=0;
     std::array<int,Items> pack{1,1,1};
     std::array<int,Places> looted{},broken{};
@@ -114,14 +131,12 @@ struct Field {
     int finisherTarget()const;
     bool atObjective()const{return onSite() && (objective()-player).length()<2.45f;}
     bool stageDone()const{return stage>=(mission==Case::Rescue?1:mission==Case::Missing?2:3);}
-    Ground player{0,1.6f},impact{},pulseCenter{};
-    float yaw=0,pitch=-.06f,walk=0,motion=0,step=0,clock=0;
-    float delay=0,shot=0,impactY=0,hit=0,pulse=0,pulseVisual=0,vent=0,damage=0,progress=0;
-    Ground drift{};
-    float noteTime=0,dash=0,cooldown=0,arc=0,critical=0;
-    int charge=50;
-    std::vector<Link> links;
-    int health=100,cells=16,wave=0,rounds=0,kills=0,streak=0;
+    Agent partner;
+    bool duo=false,raid=false;
+    int wave=0,rounds=0,kills=0,streak=0;
+    float delay=0,progress=0,clock=0,noteTime=0;
+    Ground pulseCenter{};
+    float pulse=0,pulseVisual=0,finisher=0;
     int carrier=0,scanning=-1,scanned=0;
     bool finished=true,medkit=true,practice=false,interrupted=false;
     float doorGrace=0,doorBuffer=0;
@@ -130,9 +145,6 @@ struct Field {
     std::array<Ground,3> sites{};
     std::vector<Enemy> enemies;
     std::vector<Burst> bursts;
-    Ground ahead()const{return {std::sin(yaw),-std::cos(yaw)};}
-    Ground right()const{return {std::cos(yaw),std::sin(yaw)};}
-    float eye()const{return 1.58f+.031f*std::sin(walk)*motion;}
     // Use the full illuminated entrance instead of a single point on the wall.
     bool atDoor()const{return !endless && room==Street && atExit();}
     bool atKit()const{return room==Street && medkit && (supplies-player).length()<2.2f;}

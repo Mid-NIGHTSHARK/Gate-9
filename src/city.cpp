@@ -13,7 +13,7 @@ void cable(V a,V b,float sag){
     }
 }
 unsigned aura(const Enemy& e){
-    if(e.flash)return 0x8effff;
+    if(e.flash || e.chill)return 0x8effff;
     if(e.source)return 0x8cff23;
     if(e.choir)return 0xff30dd;
     if(e.warden)return e.enraged?0xff143b:0xffc83d;
@@ -68,87 +68,136 @@ void warningZone(const Enemy& e){
 }
 // Each infected body grows from the same exposed core, including the
 // floating siren. Strike animation and hit tests use the same core height.
+// Folded skin, sunken sockets and a split jaw. The same face grows inside
+// the siren's bell and out of the necks of former passengers.
+void husk(V p,float tilt,float gape,C skin,C eye){
+    rlPushMatrix();rlTranslatef(p.x,p.y,p.z);rlRotatef(tilt,0,0,1);
+    C hollow=rgb(0x170f15),scar=rgb(0x71362d),bone=rgb(0xd7c8a2);
+    oval({0,.037f,0},{.141f,.177f,.143f},skin,9,13);
+    oval({0,-.074f,.067f},{.105f,.125f,.084f},hollow);
+    for(float side:{-1.f,1.f}){
+        V orbit={.057f*side,.036f,.127f};
+        oval(orbit,{.057f,.047f,.032f},hollow,6,10);
+        oval(orbit+v(-.008f*side,0,.028f),{.013f,.014f,.007f},eye,4,6);
+        tube({side*.007f,.07f,.138f},{side*.127f,.094f,.068f},.022f,skin,.036f,7);
+        V cheek={side*.086f,-.019f,.121f};
+        V lip=cheek+v(side*(.019f+.034f*gape),-.116f-.065f*gape,.043f);
+        tube(cheek,lip,.036f,skin,.016f,8);
+        tube(cheek-X*(side*.032f),lip-X*(side*.018f),.016f,scar,.009f,6);
+        for(int k=0;k<4;k++){
+            V tooth=Vector3Lerp(cheek,lip,k*.22f);
+            tube(tooth,tooth+v(-side*.047f,-.013f,.022f),.009f,bone,.001f,5);
+        }
+        for(int k=0;k<3;k++){
+            V a={side*(.048f+.018f*k),.145f,.086f-k*.014f};
+            tube(a,a+v(.019f*side,.029f*k,.006f),.013f,scar,.004f,5);
+        }
+    }
+    tube({0,.068f,.124f},{0,-.027f,.153f},.013f,skin,.024f,6);
+    rlPopMatrix();
+}
 void mimic(const Enemy& e){
     bool heavy=e.kind==Kind::Brute,fast=e.kind==Kind::Runner;
-    C shell=rgb(0x252333),joint=rgb(0x10131f),ivory=rgb(0xb6b5ab),hot=glow(aura(e));
+    C shell=rgb(0x394448),joint=rgb(0x271f24),ivory=rgb(0xb6b5ab),hot=glow(aura(e));
+    C skin=e.chill?rgb(0x9ddddd):rgb(0xb6aa8f),raw=rgb(0x763e32);
+    C cloth=e.chill?rgb(0x5c8fa7):heavy?rgb(0xac6c30):fast?rgb(0x4e3932):rgb(0x4a665e);
+    C tape=rgb(0xb7b899);
     float charge=e.windup?1-e.windup/e.warning():0;
-    float stride=e.stagger || e.windup?0:sinf(e.age*(fast?14.f:heavy?5.f:8.f)+e.pos.x*.58f);
+    float time=e.age;
+    float stride=e.stagger || e.windup || e.chill?0:sinf(time*(fast?13.f:heavy?5.f:7.f));
+    float breath=.5f+.5f*sinf(time*3.4f);
     float s=e.scale();
     rlPushMatrix();rlTranslatef(e.pos.x,0,e.pos.z);rlRotatef(e.angle*RAD2DEG,0,1,0);
     rlScalef(s,s,s);
     V chest=Y*(e.core()/s);
     if(e.kind==Kind::Siren){
-        rlTranslatef(0,e.core(),0);
-        if(e.choir)for(int j=0;j<12;j++){
-            float a=j*PI/6-e.age;
-            V root=v(cosf(a),sinf(a),0);
-            tube(root*.69f,root*.97f-Z*.21f,.075f,hot,0,5);
-        }
-        for(int j=0;j<7;j++){
-            float a=j*2*PI/7+e.age*1.5f;
-            V dir=v(cosf(a),sinf(a),0),side=v(-sinf(a),cosf(a),0);
-            V root=dir*(.28f+.1f*charge);
-            tube(root,dir*.68f+side*.33f-Z*.17f,.146f,shell,.018f,5);
-            tube(root+Z*.073f,dir*.48f+side*.28f+Z*.07f,.073f,ivory,0,4);
-            tube(root+Z*.135f,dir*.61f+side*.18f,.044f,hot,0,4);
+        // An inverted bell of gills expands in time with the warning sound.
+        rlTranslatef(0,e.core()/s,0);
+        for(int j=0;j<11;j++){
+            float a=j*2*PI/11+.13f*sinf(time);
+            V d=v(cosf(a),sinf(a),0),side=v(-sinf(a),cosf(a),0);
+            V rim=d*(.47f+.16f*charge+.07f*sinf(j*7+time*3));
+            V bend=d*.34f-Z*.22f;
+            V tip=rim+Z*(.12f+.19f*charge)+side*.1f;
+            tube(Z*(-.18f),bend,.172f,raw,.118f,9);
+            tube(bend,tip,.113f,j%2?skin:rgb(0x967361),.025f,8);
+            tube(bend+Z*.11f,tip+Z*.013f,.03f,raw,.009f,6);
+            if(e.choir && j%2==0)husk(tip,a*RAD2DEG,charge,skin,hot);
         }
         for(int i=-2;i<=2;i++){
-            V a=v(i*.11f,-.24f,0);
-            for(int j=1;j<7;j++){
-                V b=a+v(.06f*sinf(j+e.age*4+i),-.16f,.05f*cosf(j+e.age*4));
-                tube(a,b,.037f,j==6?hot:shell,.024f,5);a=b;
+            V a=v(i*.108f,-.24f,-.12f);
+            for(int j=1;j<8;j++){
+                V b=a+v(.062f*sinf(j+time*3+i),-.157f-.021f*i,.068f*cosf(j+time*4));
+                tube(a,b,.059f-j*.006f,j<3?cloth:raw,.052f-j*.006f,6);a=b;
             }
         }
-        oval({},v(.27f,.27f,.24f),hot);
-        oval(Z*.205f,v(.138f,.146f,.082f),joint);
-        oval(Z*.29f,v(.035f,.087f,.023f),glow(0xfff2ff));
+        oval({},v(.26f,.27f,.207f),joint);
+        oval(Z*.175f,v(.205f,.205f,.071f),hot);
+        husk(Z*.286f,15*sinf(time*2),charge,skin,hot);
         rlPopMatrix();return;
     }
-    float bulk=heavy?1.37f:1.f;
-    V hip=chest-v(0,fast?.48f:.51f,fast?.38f:.1f);
-    float lift=heavy?charge:e.lunge?.55f:0;
+    float bulk=heavy?1.3f:1.f;
+    V hip=chest-v(0,fast?.27f:.47f,fast?.51f:.15f);
     float swipe=e.kind==Kind::Walker && e.attack>.65f?sinf((1.1f-e.attack)*PI/.45f):0;
-    if(e.lunge)rlRotatef(13,1,0,0);
-    else if(e.stagger)rlRotatef(-5,1,0,0);
-    V skull=chest+v(.05f*stride,fast?.196f:.372f-.088f*charge,e.stagger?-.12f:.127f);
-    tube(hip,chest,.137f*bulk,joint,.28f*bulk,7);
-    tube(chest,skull,.154f,shell,.102f,7);
-    oval(skull,v(.172f,.216f,.169f),joint,5,7);
-    tube(skull+v(0,.092f,.079f),skull+v(0,-.223f,.207f),.159f,ivory,.042f,5);
+    float lurch=e.lunge?.34f:swipe*.31f;
+    chest+=v(.044f*stride,.024f*breath-.04f*charge,e.stagger?-.107f:.04f);
+    V skull=chest+v(.038f*stride,fast?.108f:.37f-.085f*charge,fast?.34f:.197f);
+    oval(hip,{.226f*bulk,.17f,.187f},shell);
+    tube(hip,chest,.185f*bulk,cloth,.242f*bulk,12);
+    oval(chest,{.304f*bulk,.271f,.236f*bulk},cloth,8,12);
+    tube(chest,skull,.127f,skin,.081f,8);
+    if(heavy){
+        // The remains of a municipal recovery suit, with a broken visor.
+        oval(skull-Z*.102f,v(.237f,.257f,.198f),cloth,8,12);
+        oval(skull-Z*.028f,v(.2f,.206f,.17f),joint);
+        tube(hip+v(0,0,-.306f),chest+v(0,.23f,-.36f),.191f,shell,.167f,12);
+        for(float side:{-1.f,1.f})tube(skull+X*(side*.15f),skull+v(side*.196f,-.068f,.145f),.064f,shell,.047f);
+    }
+    float twitch=std::pow(std::max(0.f,sinf(2.9f*time)),16.f);
+    husk(skull+Z*(heavy?.12f:0),heavy?4.f:fast?-17.f:23.f-41*twitch,charge+breath*.45f,skin,glow(0xffdda3));
     for(float side:{-1.f,1.f}){
         float phase=stride*side;
-        V thigh=hip+X*(side*.116f*bulk);
-        V foot=v(side*(fast?.36f:.225f)*bulk,.054f+.173f*std::max(0.f,phase),-.15f+phase*.43f);
-        V knee=(thigh+foot)*.5f+v(.11f*side,.04f,.22f);
-        tube(thigh,knee,.128f*bulk,shell,.087f*bulk,6);
-        tube(knee,foot,.114f*bulk,joint,.056f,6);
-        tube(foot,foot+Z*.232f,.091f*bulk,shell,.014f,5);
-        tube(knee+Z*.11f,foot+Z*.055f,.024f,hot,.003f,4);
-        V shoulder=chest+v(.314f*bulk*side,.128f+.19f*lift,0);
-        V elbow=shoulder+v(side*.186f*bulk,-.39f+.49f*lift,-.15f-phase*.19f);
-        V hand=elbow+v(side*.051f,-.429f+.61f*lift+.51f*swipe,.27f-phase*.29f+.3f*charge+.53f*swipe);
-        tube(chest,shoulder,.18f*bulk,shell,.138f*bulk,6);
-        tube(shoulder,elbow,.13f*bulk,shell,.073f*bulk,6);
-        tube(elbow,hand,.151f*bulk,shell,.062f*bulk,6);
-        tube(elbow+Z*(.146f*bulk),hand+Z*.061f,.03f,hot,.008f,5);
-        for(int j=-1;j<=1;j++){
-            V claw=hand+X*(j*.055f);
-            tube(claw,claw+v(-side*.096f,-.2f+j*.027f,.25f),.039f,ivory,0,4);
+        V thigh=hip+X*(side*.113f*bulk);
+        V foot=v(side*(fast?.34f:.175f)*bulk,.078f+.15f*std::max(0.f,phase),(fast?-.53f:-.12f)+phase*.38f);
+        V knee=(thigh+foot)*.5f+v((fast?.28f:.074f)*side,.026f,.213f);
+        tube(thigh,knee,.137f*bulk,shell,.099f*bulk,8);
+        tube(knee,foot,.112f*bulk,heavy?cloth:shell,.067f,8);
+        tube(foot,foot+Z*.188f,.088f*bulk,joint,.072f,8);
+        V shoulder=chest+v(.247f*bulk*side,.126f+.04f*phase,0);
+        V elbow=shoulder+v(side*(fast?.31f:.145f)*bulk,-.344f+.56f*charge,-.14f-phase*.14f);
+        V hand=elbow+v(side*.038f,-.433f+.57f*charge+.41f*swipe,.315f-phase*.28f+lurch);
+        if(fast)hand=v(side*.42f,.087f+.23f*std::max(0.f,-phase)+.58f*lurch,.39f-phase*.38f+lurch);
+        float mass=heavy && side>0?1.72f:1.f;
+        oval(shoulder,v(.154f,.153f,.168f)*mass,cloth,6,9);
+        tube(shoulder,elbow,.14f*mass,cloth,.089f*mass,9);
+        tube(Vector3Lerp(shoulder,elbow,.45f),Vector3Lerp(shoulder,elbow,.62f),.126f*mass,tape,.121f*mass,9);
+        tube(elbow,hand,.1f*mass,skin,.049f*mass,9);
+        oval(hand,{.069f*mass,.079f*mass,.062f*mass},skin,5,8);
+        for(int j=-2;j<=2;j++){
+            V a=hand+X*(j*.025f*mass);
+            V b=a+v(j*.026f,fast?-.038f:-.141f+.021f*abs(j),.123f);
+            tube(a,b,.02f*mass,skin,.014f,5);
+            tube(b,b+v(-side*.022f,fast?-.016f:-.061f,.049f),.014f,joint,.002f,5);
         }
-        // Rib cage and jagged backward swept spines.
-        for(int j=0;j<4;j++){
-            V a=chest+v(side*.043f,.051f-.114f*j,.247f*bulk);
-            V b=chest+v(side*(.32f-.038f*j)*bulk,.19f-.14f*j,.089f);
-            tube(a,b,.046f,j%2?shell:ivory,.075f,4);
-            tube(a-Y*.045f,b-Y*.055f,.017f,hot,.023f,4);
-            V root=shoulder+v(.036f*j*side,-.076f*j,-.04f);
-            V tip=root+v(side*(.16f+.073f*j),(.48f-.104f*j)*bulk,-.27f);
-            tube(root,tip,heavy?.189f:.089f,shell,0,5);
-            tube(root+Z*(heavy?.16f:.061f),tip,.023f,hot,0,4);
+        // A torn coat parts around the breathing core.
+        for(int j=0;j<5;j++){
+            V a=chest+v(side*(.072f+.012f*breath),.121f-.065f*j,.227f*bulk);
+            V b=chest+v(side*(.266f-.014f*j)*bulk,.158f-.079f*j,.095f);
+            tube(a,b,.029f,raw,.056f,7);
+            tube(a+Z*.033f,b+Z*.035f,.013f,ivory,.026f,6);
         }
-        tube(skull+v(.028f*side,-.034f,.239f),skull+v(.172f*side,.046f,.166f),.039f,hot,.022f,4);
-        tube(skull+v(side*.13f,.06f,0),skull+v(side*.251f,.32f,-.17f),.077f,shell,0,5);
-        if(heavy)oval(shoulder,v(.25f,.23f,.24f),shell,4,6);
+        beam(chest+v(side*.185f,.135f,.208f*bulk),hip+v(side*.133f,0,.156f),.041f,.021f,joint);
+        if(side<0){
+            V badge=chest+v(-.2f*bulk,-.037f,.207f*bulk);
+            box(badge,.112f,.138f,.023f,tape);
+            box(badge+Y*.035f+Z*.013f,.093f,.031f,.005f,raw);
+        }
+        if(side>0 || heavy)for(int j=0;j<(heavy?10:6);j++){
+            float a=j*2.4f;
+            V growth=shoulder+v(.137f*side*cosf(a),.118f+.024f*j,.138f*sinf(a)-.135f);
+            tube(shoulder,growth,.071f,raw,.037f,7);
+            oval(growth,v(.132f,.048f,.126f),j%2?skin:rgb(0x8d583d),4,8);
+        }
     }
     if(e.source)for(int j=0;j<8;j++){
         float side=j%2?-1:1;
@@ -169,9 +218,9 @@ void mimic(const Enemy& e){
             tube(root+Z*.084f,tip+radial*.074f,.043f,hot,0,4);
         }
     }
-    V core=chest+Z*(.269f*bulk);
-    oval(core,v(.157f,.182f,.107f),hot,5,8);
-    oval(core+Z*.091f,v(.059f,.113f,.039f),glow(0xffebbf),4,6);
+    V core=chest+Z*(.222f*bulk);
+    oval(core,v(.083f,.115f,.081f),hot,5,8);
+    oval(core+Z*.091f,v(.026f,.059f,.019f),glow(0xffebbf),4,6);
     rlPopMatrix();
 }
 void barricade(V center,float w){
@@ -215,7 +264,7 @@ void Scene::city(const Game& g){
             box({side*14.12f,h/2,z},7.6f,h,7.04f,rgb(j%2?0x5c595d:0x46525d));
             box({side*10.23f,2,z},.15f,4,6.8f,dark);
             box({side*10.1f,3.84f,z},1.1f,.26f,7.08f,steel);
-            box({side*10.09f,3.58f,z},.18f,.06f,6.7f,glow(s<0?0x25c9e4:0xff7848));
+            box({side*10.09f,3.58f,z},.18f,.06f,6.7f,glow(s<0?0x7aafaf:0xc28c4e));
             for(int k=-2;k<=2;k++)
                 box({side*10.12f,1.43f,z+k*1.22f},.06f,2.71f,1.13f,rgb(k==0?0x111b26:0x224655));
             if(j%2==1){
@@ -231,6 +280,7 @@ void Scene::city(const Game& g){
                 }
             }
             box({side*13.85f,h+.28f,z},8.34f,.55f,7.1f,dark);
+            if(j%2)poster({side*9.97f,1.65f,z+1.12f},Z*side,1.06f);
             if(j>0 && j<7)streetSign({side*9.999f,3.17f,z},Z*side,5.9f,4+(j+(s>0))%4);
         }
         for(int j=0;j<5;j++){
@@ -242,7 +292,7 @@ void Scene::city(const Game& g){
             box({side*8.73f,4.86f,z},2.77f,.13f,.17f,dark);
             box({side*7.75f,4.74f,z},.95f,.18f,.54f,steel);
             box({side*7.75f,4.61f,z},.86f,.085f,.45f,glow(s<0?0xb3faff:0xffad50));
-            light({side*7.75f,4.45f,z},3.9f,s<0?0x2bb8ff:0xff691b);
+            light({side*7.75f,4.45f,z},3.9f,s<0?0x79b3c0:0xca7c34);
             if(j<4)cable({x,5,z},{x,5,z-10},.68f);
             if(s==1 && j%2==0)cable({x,5,z},{-x,5,z-.8f},1.2f);
         }
@@ -490,7 +540,7 @@ void Scene::city(const Game& g){
         mimic(e);
         float reach=(e.kind==Kind::Brute?.56f:.43f)*e.scale();
         V core=atHeight(e.pos,e.core())+v(sinf(e.angle),0,cosf(e.angle))*reach;
-        light(core,(e.windup?2.48f:1.46f)*e.scale(),aura(e));
+        light(core,(e.windup?1.76f:.68f)*e.scale(),aura(e));
         if(e.windup)light(atHeight(e.aim,.26f),3,aura(e));
     }
     for(auto& b:f.bursts){
@@ -534,12 +584,22 @@ void Scene::city(const Game& g){
         for(int j=0;j<3;j++)ring(p+Y*(j*.49f-.55f),f.finisher*(2+j),.037f,glow(0xa2fcff));
         light(p,f.finisher*7,0x19eaff);
     }
-    if(g.deployed)emitter(f);
+    const Agent& a=view==1?f.partner:static_cast<const Agent&>(f);
+    if(view>=0){
+        const Agent& other=view==1?static_cast<const Agent&>(f):f.partner;
+        if((a.player-other.player).length()>.58f){
+            V foot=atHeight(other.player);
+            human(foot-Y*(other.health?0.f:.84f),view?3:7,other.motion*sinf(other.walk),180-other.yaw*RAD2DEG);
+            ring(foot+Y*.092f,.51f,.033f,glow(other.health?0x5cd6b5:0xff6941));
+            if(other.flashTime()>.61f)beam(foot+Y*1.27f,atHeight(other.impact,other.impactY),.014f,.014f,glow(0xcdf4de));
+        }
+    }
+    if(g.deployed && a.health)emitter(a);
 }
-void Scene::emitter(const Field& f){
+void Scene::emitter(const Agent& f){
     V dir=Vector3Normalize(cam.target-cam.position),right=Vector3Normalize(Vector3CrossProduct(dir,Y));
     V up=Vector3CrossProduct(right,dir);
-    float kick=f.shot/.155f;
+    float kick=sat(f.flashTime());
     float swing=f.vent>0?sinf(PI*f.vent/1.15f):0;
     V base=cam.position+dir*(.49f-.035f*kick)+right*(.248f+.012f*f.motion*sinf(f.walk*.5f))
             -up*(.201f+.006f*f.motion*cosf(f.walk)-.028f*kick+.095f*swing+.073f*sinf(PI*f.dash/.28f));
@@ -554,25 +614,46 @@ void Scene::emitter(const Field& f){
     };
     C energy=glow(f.vent?0xff6422:f.charge==100?0x57ffff:0x55ccff);
     C carbon=rgb(0x171a21),graphite=rgb(0x303847),ceramic=rgb(0x8d9a9d);
-    // Rotating induction rings around a UV crystal.
-    sleeve(-.118f,.078f,.083f,.069f,graphite);
-    sleeve(-.128f,-.109f,.079f,.087f,carbon);
-    sleeve(-.132f,-.129f,.055f,.055f,steel);
-    sleeve(-.136f,-.132f,.05f,.05f,carbon);
-    sleeve(.073f,.31f,.03f,.018f,energy);
-    sleeve(.067f,.09f,.074f,.064f,carbon);
-    sleeve(.09f,.096f,.064f,.064f,energy);
-    sleeve(.096f,.123f,.064f,.047f,steel);
-    for(int i=0;i<3;i++){
-        float z=.161f+.064f*i+.016f*kick;
-        float radius=.062f+.006f*sinf(f.clock*4+i);
-        for(int j=0;j<12;j++){
-            float a=j*PI/6+f.clock*(i==1?-1:1)+f.arc*7;
-            V radial=right*cosf(a)+up*sinf(a),tangent=up*cosf(a)-right*sinf(a);
-            V center=base+axis*z+radial*radius;
-            block(center,radial*.009f,tangent*(.27f*radius),axis*.013f,carbon);
-            block(center+radial*.009f,radial*.003f,tangent*(.26f*radius),axis*.009f,j%3?steel:energy);
+    if(f.device==Emitter::UV){
+        // Rotating induction rings around a UV crystal.
+        sleeve(-.118f,.078f,.083f,.069f,graphite);
+        sleeve(-.128f,-.109f,.079f,.087f,carbon);
+        sleeve(-.132f,-.129f,.055f,.055f,steel);
+        sleeve(-.136f,-.132f,.05f,.05f,carbon);
+        sleeve(.073f,.31f,.03f,.018f,energy);
+        sleeve(.067f,.09f,.074f,.064f,carbon);
+        sleeve(.09f,.096f,.064f,.064f,energy);
+        sleeve(.096f,.123f,.064f,.047f,steel);
+        for(int i=0;i<3;i++){
+            float z=.161f+.064f*i+.016f*kick;
+            float radius=.062f+.006f*sinf(t*4+i);
+            for(int j=0;j<12;j++){
+                float a=j*PI/6+t*(i==1?-1:1)+f.arc*7;
+                V radial=right*cosf(a)+up*sinf(a),tangent=up*cosf(a)-right*sinf(a);
+                V center=base+axis*z+radial*radius;
+                block(center,radial*.009f,tangent*(.27f*radius),axis*.013f,carbon);
+                block(center+radial*.009f,radial*.003f,tangent*(.26f*radius),axis*.009f,j%3?steel:energy);
+            }
         }
+    }else if(f.device==Emitter::Frost){
+        energy=glow(0x91e1ff);
+        sleeve(-.117f,.168f,.087f,.049f,rgb(0xadc3bf));
+        sleeve(-.131f,-.112f,.076f,.087f,graphite);
+        for(float s:{-1.f,1.f}){
+            piece(.056f*s,0,.206f,.043f,.096f,.274f,ceramic);
+            for(int j=0;j<8;j++)piece(.053f*s,.052f,.12f+.029f*j,.063f,.017f,.012f,carbon);
+            piece(.029f*s,0,.214f,.009f,.09f,.232f,energy);
+        }
+        sleeve(.114f,.332f,.036f,.005f,energy);
+    }else{
+        energy=glow(0xff993f);
+        sleeve(-.13f,.31f,.092f,.097f,carbon);
+        for(int j=0;j<6;j++){
+            float z=.014f+.048f*j;
+            sleeve(z,z+.026f,.101f,.101f,j==4?energy:rgb(0xa95226));
+        }
+        for(float side:{-1.f,1.f})piece(side*.06f,.077f,.134f,.028f,.018f,.34f,steel);
+        sleeve(.31f,.326f,.102f,.105f,steel);
     }
     piece(0,-.064f,.036f,.121f,.052f,.32f,carbon);
     piece(0,-.103f,-.054f,.093f,.062f,.147f,graphite);
@@ -595,9 +676,9 @@ void Scene::emitter(const Field& f){
     for(float s:{-1.f,1.f})piece(.012f*s,0,-.137f,.007f,.036f,.003f,energy);
     piece(0,0,-.137f,.035f,.006f,.003f,energy);
     V tip=base+axis*.32f;
-    light(tip,.27f,0x1ccdee);
-    if(f.shot>.07f){
-        beam(tip,atHeight(f.impact,f.impactY),.016f,.016f,glow(0x7bfcff));
+    light(tip,.27f,f.device==Emitter::Flare?0xff802a:0x1ccdee);
+    if(kick>.54f){
+        beam(tip,atHeight(f.impact,f.impactY),.016f,.016f,energy);
         light(tip,.58f,0x42faff);
     }
     if(f.arc>0){

@@ -81,7 +81,8 @@ struct Halo{V p;float size;C color;};
 struct Scene {
     Shader world{},post{};
     Texture noiseTex{};
-    RenderTexture photo{},plate{},frame{},feed{},signs{};
+    RenderTexture photo{},plate{},frame{},feed{},signs{},views[2]{},notice{};
+    int view=-1;
     std::vector<Halo> halos;
     Camera cam{};
     int eyeLoc,subLoc,stateLoc,clockLoc,threatLoc,fxLoc,climateLoc;
@@ -92,15 +93,16 @@ struct Scene {
     void close();
     int photoStyle=-1;
     void photograph(int style);
-    void draw(const Game& g,float clock,Camera camera,bool menu,bool cctv=false);
-    void composite(R dest,float glitch);
+    void draw(const Game& g,float clock,Camera camera,bool menu,bool cctv=false,int player=-1);
+    void composite(R dest,float glitch,int player=-1);
     void tunnel();
     void interior(const Game& g);
     void city(const Game& g);
     void streetSign(V center,V axis,float width,int row);
-    void emitter(const Field& f);
+    void emitter(const Agent& f);
     void booth(const Game& g);
     void outside();
+    void poster(V p,V axis,float width);
     void human(V p,int style,float stride,float turn,bool monster=false);
     void light(V pos,float size,unsigned color){halos.push_back({pos,size,rgb(color,250)});}
     void label(V p,float w,float h);

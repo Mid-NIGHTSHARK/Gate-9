@@ -20,3 +20,11 @@ Street simulation uses an XZ ground plane and independent look angles. The scene
 - Store infection, remembered residents, evidence, supplies and training with the shift. Preserve old checkpoints. Keep lifetime awards and the endless record in an independent profile so retries and survival runs cannot erase progress.
 - Resolve mission objectives, encounters, scavenging and skill effects in the headless simulation. Share navigation targets between HUD, scene and test player. Dispatch responds to decisions and the seeded city state. Use procedural sounds, scenery and weather.
 - Exercise all seven nights with randomized queues, validate the save transition, run focused rules tests and inspect actual rendered frames for the new areas, combat, menus and endings.
+
+## Story, Free Mode and local players
+
+The menu keeps the player count across shift changes. A chapter starts from a pending save and commits that save on entering the watch. Free Mode has its own in-memory queue and repeatable dispatches. It bypasses automatic calls, payroll, timeouts and profile writes. Endless survival retains its own wave record.
+
+The cabin has two input states. Sitting projects controls onto desk objects. Standing captures the mouse and constrains the camera to the walkable space behind the counter. Door events go through the same deploy and extraction code as the desk shortcut.
+
+`Field` contains the lead agent and an optional partner. Each has independent motion, view angles, damage, emitter, cells, arc and recovery timers. Both submit inputs before the shared enemy update. Damage areas are tested against both agents. While one agent is down, the other can revive them by proximity. Only the lead changes rooms. Outside the cabin the renderer uses two 800 by 900 targets with separate cameras, then composites them into the same 1600 by 900 canvas. All window and gamepad bindings stay outside the headless simulation.

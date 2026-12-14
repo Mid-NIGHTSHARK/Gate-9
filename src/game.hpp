@@ -13,7 +13,7 @@ enum Gear { CameraKit, Scanner, Locks, Alarm, Floodlights, Generator, GearCount 
 enum class Phase { Walk, Inspect, Leave, Clear };
 enum class Incident { Quiet, Tail, Attack, Blocked };
 enum class Screen { Title, Duty, Shop, Won, Fired, Eaten, Fallen };
-enum Cue { Tap, Chime, Speech, Sweep, Stamp, Clank, Cut, Knock, Safe, Step, Death, Bell, Warning, Buzz, Zap, Shatter, PulseWave, Dispatch, Pain, Rush, Thunder, Howl, Core, Phone, Footfall, Storm, CueCount };
+enum Cue { Tap, Chime, Speech, Sweep, Stamp, Clank, Cut, Knock, Safe, Step, Death, Bell, Warning, Buzz, Zap, Shatter, PulseWave, Dispatch, Pain, Rush, Thunder, Howl, Core, Phone, Footfall, Storm, Crystal, FlarePop, CueCount };
 constexpr int prices[] = {35,55,65,35,75,70};
 constexpr const char* gearNames[] = {"CCTV link","Dual scanner","Steel deadbolt","Trip alarm","UV perimeter","Backup grid"};
 constexpr const char* gearInfo[] = {"Shows the return before power fails.","UV and thermal run together, faster.","Stops one missed breach per shift.","Adds 3 seconds to the breach warning.","Burns threats near the door.","Prevents grid blackouts."};
@@ -51,6 +51,14 @@ struct Save {
 struct Game {
     Save save;
     Field field;
+    bool freeMode=false,lockerUsed=false;
+    int contracts=0;
+    void sandbox(uint32_t seed);
+    void setDuo(bool enabled);
+    void regroup();
+    void moveAgent(Agent& a,float dt,const Input& in);
+    void fireDevice(Agent& a,const Input& in);
+    void assist(float dt);
     int awards=0,eventAt=-1,eventKind=0;
     float blackout=0,weatherTime=0,lightning=0,rain=0,stormTimer=0,echo=0;
     bool trained(int i)const{return (save.skills&(1<<i))!=0;}
@@ -85,12 +93,12 @@ struct Game {
     string caseNote()const;
     Call call() const;
     bool deploy();
-    void patrol(float dt,const Input& input);
+    void patrol(float dt,const Input& input,const Input& second={});
     void nextWave();
     void spawn(Ground pos,Kind kind);
     void strike(int index,int amount,float height);
     void advanceEnemies(float dt);
-    void chain();
+    void chain(Agent& a);
     void extract();
     Screen screen=Screen::Title;
     Phase phase=Phase::Walk;
