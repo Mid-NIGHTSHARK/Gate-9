@@ -35,36 +35,69 @@ void App::load(){
     if(ec){path.clear();saveError=true;return;}
     path/=test?"smoke-checkpoint.txt":"shift.txt";
     if(test)return;
+    auto file=path;file+=".profile";
+    std::ifstream profile(file);
+    string tag;int badges,score;
+    if(profile>>tag>>badges>>score && tag=="G9P" && badges>=0 && badges<64 && score>=0){
+        medals=badges;best=score;
+    }
     restore();
 }
 void App::restore(){
     checkpoint.reset();
     Save s;std::ifstream in(path);string tag;
-    if(in>>tag>>s.seed>>s.night>>s.cash>>s.gear>>s.errors>>s.scares &&
-        tag=="G9v1" && s.night>=1 && s.night<=3 && s.cash>=0 && s.cash<=400 &&
-        s.gear>=0 && s.gear<=15 && s.errors>=0 && s.errors<=18 && s.scares>=0 && s.scares<=18)
-        checkpoint=s;
+    if(!(in>>tag>>s.seed>>s.night>>s.cash>>s.gear>>s.errors>>s.scares))return;
+    if(tag=="G9v2"){
+        if(!(in>>s.infection>>s.welcomed>>s.refused>>s.skills>>s.points>>s.rescued>>s.secrets>>s.clues))return;
+        for(auto& item:s.stock)if(!(in>>item) || item<0 || item>5)return;
+    }else if(tag=="G9v1" && s.night>=1 && s.night<=3){
+        s.clues=(1<<(s.night-1))-1;s.points=s.night-1;
+    }else return;
+    if(s.night<1 || s.night>nights || s.cash<0 || s.cash>2000 || s.gear<0 || s.gear>=1<<GearCount ||
+       s.errors<0 || s.errors>49 || s.scares<0 || s.scares>49 || s.infection<0 || s.infection>100 ||
+       s.welcomed<0 || s.refused<0 || (s.welcomed|s.refused)>=1<<20 || s.skills<0 || s.skills>=1<<Skills ||
+       s.points<0 || s.points>7 || s.rescued<0 || s.rescued>7 || s.secrets<0 || s.secrets>3 || s.clues<0 || s.clues>127)return;
+    checkpoint=s;
+}
+void App::record(){
+    if((medals|g.awards)==medals && best>=g.field.wavesCleared)return;
+    medals|=g.awards;best=std::max(best,g.field.wavesCleared);
+    if(path.empty())return;
+    auto file=path;file+=".profile";
+    auto tmp=file;tmp+=".tmp";
+    std::ofstream out(tmp);out<<"G9P "<<medals<<' '<<best<<'\n';out.close();
+    std::error_code ec;
+    if(out)std::filesystem::rename(tmp,file,ec);
+    if(!out || ec)saveError=true;
 }
 void App::store(Save s){
     checkpoint=s;
     if(path.empty())return;
     auto temp=path;temp+=".tmp";
     std::ofstream out(temp);
-    out<<"G9v1 "<<s.seed<<' '<<s.night<<' '<<s.cash<<' '<<s.gear<<' '<<s.errors<<' '<<s.scares<<'\n';
-    out.close();
+    out<<"G9v2 "<<s.seed<<' '<<s.night<<' '<<s.cash<<' '<<s.gear<<' '<<s.errors<<' '<<s.scares<<' '
+       <<s.infection<<' '<<s.welcomed<<' '<<s.refused<<' '<<s.skills<<' '<<s.points<<' '<<s.rescued<<' '
+       <<s.secrets<<' '<<s.clues;
+    for(int n:s.stock)out<<' '<<n;
+    out<<'\n';out.close();
     std::error_code ec;
     if(out)std::filesystem::rename(temp,path,ec);
     saveError=!out || bool(ec);
 }
 void App::begin(Save s){
-    store(s);g.begin(s);paused=manual=doorClick=false;crossing=0;zoom=yaw=pitch=tween=entry=0;
+    store(s);g.begin(s,medals);notebook=training=false;paused=manual=doorClick=false;crossing=0;zoom=yaw=pitch=tween=entry=0;
+}
+void App::endless(){
+    g.survival(uint32_t(GetRandomValue(1,2147483646)),medals);
+    paused=manual=notebook=doorClick=false;
+    crossing=.24f;cam={};
 }
 void App::close(){
     if(captured)EnableCursor();
     audio.close();UnloadRenderTexture(canvas);scene.close();fonts.close();CloseWindow();
 }
 void App::syncCursor(){
-    bool grab=g.screen==Screen::Duty && g.deployed && !paused && !manual && !test;
+    bool grab=g.screen==Screen::Duty && g.deployed && !paused && !manual && !notebook && !test;
     if(grab==captured)return;
     if(grab)DisableCursor();else EnableCursor();
     captured=grab;click=false;
@@ -83,11 +116,14 @@ void App::update(const Input* scripted){
     if(IsKeyPressed(KEY_F11))ToggleBorderlessWindowed();
     if(IsKeyPressed(KEY_M))audio.muted=!audio.muted;
     if(IsKeyPressed(KEY_ESCAPE)){
-        if(manual)manual=false;
+        if(notebook)notebook=false;
+        else if(manual)manual=false;
         else if(g.screen==Screen::Duty)paused=!paused;
         else if(g.screen==Screen::Title)quit=true;
     }
-    if(IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
+    if(IsKeyPressed(KEY_TAB) && !manual && !paused && (g.screen==Screen::Duty || g.screen==Screen::Title))
+        notebook=!notebook;
+    if(!notebook && IsKeyPressed(KEY_H) && (g.screen==Screen::Title || g.screen==Screen::Duty)){
         manual=!manual;fieldGuide=g.deployed && g.screen==Screen::Duty;
     }
     if(!IsWindowFocused() && !test && g.screen==Screen::Duty)paused=true;
@@ -101,7 +137,7 @@ void App::update(const Input* scripted){
     const bool interact=scripted?scripted->pressed:IsKeyPressed(KEY_E);
     bool leave=interact || doorClick;
     doorClick=false;
-    if(!paused && !manual){
+    if(!paused && !manual && !notebook){
         clock+=dt;entry+=dt;crossing=std::max(0.f,crossing-dt);
         if(duty && wasOutside && (!test || scripted)){
             Input i;
@@ -115,8 +151,12 @@ void App::update(const Input* scripted){
             i.vent=IsKeyPressed(KEY_R);i.burst=IsKeyPressed(KEY_Q);
             i.dash=IsKeyPressed(KEY_SPACE);
             i.chain=IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) || IsKeyPressed(KEY_C);
+            i.focus=IsKeyPressed(KEY_X);i.finish=IsKeyPressed(KEY_V);
+            for(int slot=0;slot<Items;slot++)if(IsKeyPressed(KEY_ONE+slot))i.item=slot;
+            Place before=g.field.room;
             i.again=IsKeyPressed(KEY_F);
             g.patrol(dt,scripted?*scripted:i);
+            if(before!=g.field.room)crossing=.24f;
             click=false;
         }else if(duty && !wasOutside && leave && g.canLeave()){
             g.deploy();
@@ -134,6 +174,7 @@ void App::update(const Input* scripted){
             if(g.screen==Screen::Shop){Save next=g.save;next.night++;store(next);}
         }
     }
+    record();
     if(wasOutside!=g.deployed){
         syncCursor();
         click=false;entry=0;zoom=yaw=pitch=0;cam={};crossing=.24f;
@@ -142,7 +183,7 @@ void App::update(const Input* scripted){
         const auto& f=g.field;
         V eye={f.player.x,f.eye(),f.player.z};
         V dir={f.ahead().x*cosf(f.pitch),sinf(f.pitch),f.ahead().z*cosf(f.pitch)};
-        cam={eye,eye+dir,Y,71+7*sinf(PI*f.dash/.28f),CAMERA_PERSPECTIVE};
+        cam={eye,eye+dir,Y,71+7*sinf(PI*f.dash/.28f)-14*sinf(PI*f.finisher/.53f),CAMERA_PERSPECTIVE};
     }else if(g.screen==Screen::Title || g.screen==Screen::Won || g.screen==Screen::Fired || g.screen==Screen::Shop){
         V eye={-.22f+.08f*sinf(clock*.27f),1.40f,6.41f};
         cam={eye,eye+v(-.198f,.037f,-1.f),Y,52,CAMERA_PERSPECTIVE};
@@ -170,7 +211,8 @@ void App::render(){
     }
     BeginTextureMode(canvas);ClearBackground(BLACK);
     scene.composite({0,0,1600,900},outside?0:g.deployed?g.field.damage*.17f:g.noise+(g.danger()?.17f:0));
-    if(manual)guide();
+    if(notebook)journal();
+    else if(manual)guide();
     else if(paused)pause();
     else switch(g.screen){
         case Screen::Title:title();break;
@@ -190,7 +232,7 @@ void App::render(){
     EndDrawing();
     syncCursor();
     if(!captured)SetMouseCursor(hover?MOUSE_CURSOR_POINTING_HAND:MOUSE_CURSOR_DEFAULT);
-    audio.update(g,paused||manual,test);
+    audio.update(g,paused||manual||notebook,test);
 }
 void App::frame(){update();render();}
 void App::demo(int shot){
@@ -201,7 +243,7 @@ void App::demo(int shot){
     if(shot==4){g.line[0].fault=Fault::Cold;g.use(Admit);g.tick(6.45f);g.tick(1);}
     if(shot==5){g.screen=Screen::Shop;g.save.cash=65;g.right=4;g.mistakes=1;}
     if(shot==6)manual=true;
-    if(shot==7){manual=false;g.save.night=3;g.screen=Screen::Won;}
+    if(shot==7){manual=false;g.save.night=7;g.screen=Screen::Won;}
     if(shot==8){begin({42,2,120,1});g.tick(4);g.line[0].fault=Fault::Cold;g.use(Admit);g.tick(2);entry=4;}
     if(shot==9){g.use(Lever);g.tick(4.5f);}
     if(shot==10)paused=true;
@@ -284,7 +326,34 @@ int main(int argc,char** argv){
         if(!app.g.deployed || app.g.field.job!=Call::Patrol)return 12;
         verifyReturn();
         app.begin({77});
-        for(int n=1;n<=3;n++){
+        app.g.index=3;app.g.defended=true;app.g.deploy();
+        app.g.field.mission=Case::Rescue;app.g.field.destination=Hospital;
+        app.g.field.sites[0]={0,-15};
+        const char* shots[]={"street","hospital","flats","metro","shops","archive","vault"};
+        for(int i=Hospital;i<Places;i++){
+            app.g.travel(Place(i));app.g.field.player={0,.15f};app.g.field.yaw=0;app.g.field.noteTime=0;
+            shot(shots[i]);
+        }
+        app.notebook=true;shot("journal");app.notebook=false;
+        app.g.screen=Screen::Title;app.notebook=true;shot("record");app.notebook=false;
+        app.begin({37,5});app.g.index=1;app.g.deploy();app.g.field.wave=2;app.g.field.delay=0;
+        app.g.nextWave();
+        for(int i=0;i<72;i++)app.g.patrol(.03f,{});
+        shot("choir");
+        app.begin({33,7});app.g.index=3;app.g.defended=true;app.g.deploy();app.g.travel(Metro);
+        app.g.field.player={0,-12};app.g.field.stage=2;
+        app.g.spawn({0,-19},Kind::Brute);
+        app.g.field.enemies.back().warden=app.g.field.enemies.back().source=true;
+        app.g.patrol(.1f,{});shot("root");
+        auto campaign=app.checkpoint.value();
+        app.endless();app.g.patrol(2.1f,{});shot("endless");
+        app.restore();
+        if(!app.checkpoint || app.checkpoint->night!=campaign.night || app.checkpoint->seed!=campaign.seed)return 20;
+        {std::ofstream legacy(app.path);legacy<<"G9v1 17 3 123 7 1 0";}
+        app.restore();
+        if(!app.checkpoint || app.checkpoint->night!=3 || app.checkpoint->gear!=7 || app.checkpoint->clues!=3)return 21;
+        app.begin({77});
+        for(int n=1;n<=nights;n++){
             for(size_t i=0;i<app.g.line.size();i++){
                 if(app.g.incident==Incident::Tail){
                     app.g.tick(3.1f);app.frame();toolClick(Lever);
@@ -297,13 +366,13 @@ int main(int argc,char** argv){
                     if(!app.g.deployed)return 9;
                     for(int step=0;step<3000 && app.g.deployed;step++){
                         auto controls=pilot(app.g.field);
-                        if(controls.pressed)verifyReturn();
+                        if(controls.pressed && app.g.field.atDoor())verifyReturn();
                         else app.g.patrol(.033f,controls);
                         if(step%90==0)app.frame();
                     }
                     if(app.g.deployed || app.g.screen!=Screen::Duty)return 11;
                 }
-                app.g.tick(3.5f);
+                app.g.tick(3.5f);if(app.g.blackout>0)app.g.tick(2.7f);
                 app.entry=4;app.frame();
                 for(int tool=0;tool<=Heat;tool++){
                     if(tool==Heat && app.g.owns(Scanner))continue;
@@ -314,12 +383,16 @@ int main(int argc,char** argv){
                 toolClick(app.g.person().clean()?Admit:Refuse);app.g.tick(3.3f);
             }
             app.g.tick(.1f);app.frame();
-            if(n<3){
-                clickAt({1200,360.f+93*n});
-                if(!app.g.owns(n))return 2;
+            if(n<nights){
+                clickAt({1200,380.f+61*(n%GearCount)});
+                if(!app.g.owns(n%GearCount))return 2;
+                clickAt({405,785});
+                if(n==1)shot("training");
+                clickAt({1200,380.f+61*(n-1)});
+                if(!app.g.trained(n-1))return 19;
                 app.restore();
                 if(!app.checkpoint || app.checkpoint->night!=n+1 ||
-                    app.checkpoint->gear!=app.g.save.gear || app.checkpoint->cash!=app.g.save.cash)return 7;
+                    app.checkpoint->skills!=app.g.save.skills || app.checkpoint->clues!=app.g.save.clues || app.checkpoint->stock!=app.g.save.stock || app.checkpoint->gear!=app.g.save.gear || app.checkpoint->cash!=app.g.save.cash)return 7;
                 Game resumed;resumed.begin(*app.checkpoint);
                 clickAt({1100,777});
                 if(app.g.save.night!=n+1)return 6;
@@ -330,7 +403,8 @@ int main(int argc,char** argv){
             }
         }
         if(app.g.screen!=Screen::Won || app.g.save.errors)return 3;
-        std::cout<<"Rendered campaign, door transitions, projected clicks and checkpoint reloads passed. Audio device: "<<(app.audio.enabled?"ready":"unavailable")<<"\n";
+        shot("final");
+        std::cout<<"Rendered seven-night campaign, door transitions, projected clicks and checkpoint reloads passed. Audio device: "<<(app.audio.enabled?"ready":"unavailable")<<"\n";
     }else while(!WindowShouldClose() && !app.quit)app.frame();
     app.close();
 }

@@ -43,6 +43,7 @@ void Scene::load(Fonts& f){
     post=LoadShaderFromMemory(nullptr,finalFS);
     if(world.id==rlGetShaderIdDefault() || post.id==rlGetShaderIdDefault())throw std::runtime_error("OpenGL 3.3 shader unavailable");
     eyeLoc=GetShaderLocation(world,"eye");subLoc=GetShaderLocation(world,"subject");
+    climateLoc=GetShaderLocation(world,"climate");
     threatLoc=GetShaderLocation(world,"threats[0]");fxLoc=GetShaderLocation(world,"streetFx");
     stateLoc=GetShaderLocation(world,"state");clockLoc=GetShaderLocation(post,"clockFx");
     constexpr int N=512;
@@ -65,14 +66,16 @@ void Scene::load(Fonts& f){
     frame=LoadRenderTexture(1600,900);feed=LoadRenderTexture(384,216);plate=LoadRenderTexture(512,512);
     SetTextureFilter(frame.texture,TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(plate.texture,TEXTURE_FILTER_BILINEAR);
-    signs=LoadRenderTexture(1024,1024);
+    signs=LoadRenderTexture(1024,2048);
     SetTextureFilter(signs.texture,TEXTURE_FILTER_BILINEAR);
     BeginTextureMode(signs);
     ClearBackground(rgb(0x101b23));
-    const char* names[]={"SOUTH MARKET","TRAM DEPOT","WARD 12","GATE  09   /   ENTRY","NIGHT PHARMACY","HOTEL  LUNA","QUARANTINE","EVACUATION  >>"};
-    for(int i=0;i<8;i++){
+    const char* names[]={"SOUTH MARKET","TRAM DEPOT","WARD 12","GATE  09   /   ENTRY","NIGHT PHARMACY","HOTEL  LUNA","QUARANTINE","EVACUATION  >>",
+       "SAINT ORA  /  HOSPITAL","APARTMENTS  /  C","UNDERGROUND  09","MARKET  /  CLOSED","RECORDS  /  B2","COLD STORE","EXIT   /   09","RESTRICTED"};
+    for(int i=0;i<16;i++){
         C color=rgb(i==6 || i==5?0xff5839:i==4 || i==7?0x48ffde:0xffbe54);
-        f.text(f.display,names[i],512,128*i+15,133,color,4,.5f);
+        float size=std::min(133.f,133*946/f.width(f.display,names[i],133,4));
+        f.text(f.display,names[i],512,128*i+15+(133-size)*.39f,size,color,4,.5f);
         DrawRectangle(23,128*i+4,978,3,color);
         DrawRectangle(23,128*i+120,978,3,color);
     }
@@ -255,6 +258,17 @@ void Scene::human(V p,int style,float stride,float turn,bool monster){
         beam({s*.137f,1.44f,.147f},{s*.018f,1.262f,.253f},.067f,.034f,trim);
         box({s*.126f,1.164f,.213f},.138f,.1f,.032f,shade(cloth,.81f));
         box({s*.126f,1.207f,.233f},.145f,.029f,.015f,cloth);
+        if(!monster){
+            // Stitched sleeves, clasps and a transit badge unique to this coat.
+            tube(elbow,elbow+(hand-elbow)*.19f,.104f,trim,.096f,8);
+            for(int j=0;j<4;j++)box({s*.124f,1.172f-j*.014f,.236f},.081f,.004f,.008f,trim);
+            if(s==1){
+                box({.146f,1.298f,.224f},.125f,.066f,.014f,rgb(0xc1c4af));
+                box({.11f,1.301f,.233f},.033f,.046f,.006f,trim);
+                for(int j=0;j<5;j++)box({.14f+j*.012f,1.305f,.234f},.007f,.016f+.012f*((j+style)%2),.006f,black);
+            }
+            if(style%3==2)tube(shoulder+(elbow-shoulder)*.49f,shoulder+(elbow-shoulder)*.63f,.118f,yellow,.112f,8);
+        }
         if(style%3==1)beam(shoulder+v(0,.018f,.128f),{s*.164f,1.09f,.232f},.043f,.018f,black);
     }
     if(monster){
@@ -294,6 +308,8 @@ void Scene::human(V p,int style,float stride,float turn,bool monster){
             oval(eye+v(-.003f,.003f,.016f),{.002f,.002f,.002f},glow(0xffeed9),4,5);
         }
         beam({s*.018f,.026f,.14f},{s*.088f,.035f,.115f},.012f,.013f,hair);
+        if(!monster && style%3==0)for(int k=0;k<6;k++)
+            oval({s*(.048f+.008f*k),-.037f+.005f*sinf(k*16),.125f-.004f*k},v(.0023f,.0023f,.0015f),shade(skin,.64f),3,4);
         if(style%5==2 && !monster){
             for(int i=0;i<10;i++){
                 auto rim=[&](int k){return eye+v(cosf(k*PI/5)*.043f,sinf(k*PI/5)*.031f,.024f);};
@@ -352,6 +368,14 @@ void Scene::booth(const Game& g){
     box({0,.936f,.601f},1.21f,.009f,.68f,rubber);
     for(float x:{-.56f,.56f})box({x,.942f,.581f},.003f,.002f,.633f,metal);
     for(int i=0;i<23;i++)box({-.55f+i*.05f,.943f,.89f},.002f,.002f,i%5?.012f:.02f,ivory);
+    if(g.owns(Floodlights))for(float s:{-1.f,1.f}){
+        box({.84f*s,1.89f,.027f},.43f,.057f,.06f,black);
+        for(int j=-3;j<=3;j++)box({.84f*s+.053f*j,1.89f,.063f},.036f,.025f,.02f,glow(0x63eaff));
+    }
+    if(g.owns(Generator)){
+        box({1.32f,1.26f,.21f},.17f,.5f,.22f,metal);
+        for(int j=0;j<6;j++)box({1.32f,1.13f+j*.05f,.327f},.112f,.025f,.017f,glow(0x58ffaf));
+    }
     // Riveted steel blind
     if(g.shutter>.001f){
         float bottom=1.963f-g.shutter*1.02f;
@@ -458,7 +482,7 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
             visitor={.035f*sinf(t*6),-.145f,-.626f-.63f*sat(g.threat-(g.owns(Alarm)?7:4)+.5f*(g.save.night-1))};turn=stride=0;
         }
     }
-    float power=monster && !cctv?0.f:.986f+.014f*sinf(t*37);
+    float power=g.blackout>0?0.f:monster && !cctv?0.f:.986f+.014f*sinf(t*37);
     float mode=0;
     if(!menu && !cctv && g.active()){
         if(g.scan[Violet]>0 && !g.ready(Violet))mode=1;
@@ -479,6 +503,8 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv){
         SetShaderValue(world,fxLoc,&fx,SHADER_UNIFORM_VEC4);
     }
     Vector4 state{t,power,street?-1.f:menu||cctv?0.f:1.f,mode};
+    Vector4 climate{g.rain,g.lightning,street?float(g.field.room):0.f,float(g.save.infection)/100};
+    SetShaderValue(world,climateLoc,&climate,SHADER_UNIFORM_VEC4);
     SetShaderValue(world,eyeLoc,&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,subLoc,&visitor,SHADER_UNIFORM_VEC3);
     SetShaderValue(world,stateLoc,&state,SHADER_UNIFORM_VEC4);

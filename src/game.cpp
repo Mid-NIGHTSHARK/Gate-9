@@ -15,23 +15,52 @@ string Visitor::reason() const {
         default:return "Civilian";
     }
 }
-void Game::begin(Save checkpoint){
+void Game::begin(Save checkpoint,int medals){
     *this=Game{};
-    save=checkpoint; startCash=save.cash; screen=Screen::Duty;
+    awards=medals;
+    save=checkpoint;
+    field.pack=save.stock;
+    if(medals&Accurate)field.charge=70;
+    if(medals&Veteran)field.charge=100;
+    if(medals&Slayer)field.pack[Shield]=std::min(5,field.pack[Shield]+1);
+    if(save.night==1 && (medals&Dawn))save.points++;
+    if(medals&Medic)field.pack[Med]=std::min(5,field.pack[Med]+1);
+    if(medals&Explorer)field.pack[Nova]=std::min(5,field.pack[Nova]+1);
+    stormTimer=6+save.seed%12;
+    startCash=save.cash; screen=Screen::Duty;
     std::mt19937 rng(save.seed+save.night*1291u);
     const char* names[]={"Mara Voss","Otis Ren","Ilya Ward","Ada Price","Juno Hale","Hugo Pike","Alix Reed","Noor Bell","Remy Cole","Toni Park","Emil Lake","Jo Ellis","Ash Wood","Kim West","Ari Finn","Mika Lane","Eli Moss","Sam Diaz","Max Levy","Lou Finch"};
     const char* routes[]={"Dock 04","Ward 12","East Hill","Mill 08","Quay 19","North Pit"};
     using F=Fault;
     std::vector<F> pool={F::Clear,F::Clear,F::Clear,F::Cold,rng()%2?F::Cargo:F::Route};
     if(save.night==2) pool={F::Ink,F::Clear,rng()%2?F::Code:F::Cargo,F::Fever,F::Clear,F::Clear};
-    if(save.night==3) pool={F::Pulse,F::Clear,F::Cargo,F::Clear,rng()%2?F::Ink:F::Cold,F::Clear,rng()%2?F::Code:F::Route};
+    if(save.night>=3) pool={F::Pulse,F::Clear,F::Cargo,F::Clear,rng()%2?F::Ink:F::Cold,F::Clear,rng()%2?F::Code:F::Route};
+    if(save.night>3){
+        pool[3]=save.infection>=45 || save.night>=6?F::Fever:F::Clear;
+        pool[4]=save.night%2?F::Code:F::Cold;
+    }
     std::shuffle(pool.begin(),pool.end(),rng);
-    if(save.night>1)strayAt=2+rng()%(save.night+1);
+    if(save.night>1)strayAt=2+rng()%std::min(4,save.night+1);
     int offset=rng()%20;
+    // Guarantee a returning face when records exist. A familiar face is never proof.
+    int used=0;
+    int reserved=save.welcomed&-save.welcomed;
     for(auto fault:pool){
         Visitor v;
         v.fault=fault;
         v.style=(offset+int(line.size())*7)%20;
+        int preferred=v.mimic()?save.welcomed:v.clean()?save.refused:0;
+        if(v.clean() && !(preferred&~used))preferred=save.welcomed;
+        int available=(preferred&~used)?preferred:((1<<20)-1);
+        if(v.mimic() && reserved){available=reserved;reserved=0;}
+        else if(reserved){
+            available&=~reserved;
+            if(!(available&~used))available=((1<<20)-1)&~reserved;
+        }
+        while(!((available&~used)&(1<<v.style)))v.style=(v.style+1)%20;
+        used|=1<<v.style;
+        v.memory=(save.welcomed&(1<<v.style))?1:(save.refused&(1<<v.style))?-1:0;
+        v.copy=v.mimic() && v.memory==1;
         v.name=names[v.style];
         int r=rng()%6;
         v.route=routes[r]; v.claim=routes[(r+(fault==F::Route))%6];
@@ -41,10 +70,12 @@ void Game::begin(Save checkpoint){
         v.bpm=fault==F::Pulse ? 0 : 58+rng()%39;
         line.push_back(v);
     }
+    eventAt=1+int(rng()%(line.size()-1));
+    eventKind=int((save.seed+save.night)%3);
     left=limit(); cue(Bell);
 }
 bool Game::buy(int id){
-    if(screen!=Screen::Shop || id<0 || id>3 || owns(id) || save.cash<prices[id])return false;
+    if(screen!=Screen::Shop || id<0 || id>=GearCount || owns(id) || save.cash<prices[id])return false;
     save.gear|=1<<id; save.cash-=prices[id]; cue(Chime);return true;
 }
 bool Game::use(int id){
@@ -73,13 +104,18 @@ void Game::decide(bool yes,bool timeout){
     else {mistakes++;save.errors++;}
     save.cash+=delta;
     admitted[index]=yes;
+    int bit=1<<v.style;
+    save.welcomed=(save.welcomed&~bit)|(yes?bit:0);
+    save.refused=(save.refused&~bit)|(yes?0:bit);
+    infect(correct?(v.clean()?-1:-2):yes?(v.mimic()?21:11):6);
     if(correct){
         field.charge=std::min(100,field.charge+50);
         field.health=std::min(100,field.health+8);
+        if(v.memory>0 && yes)field.pack[Med]=std::min(5,field.pack[Med]+1);
         message("Patrol   /   HP "+std::to_string(field.health)+"    ARC "+std::to_string(field.charge)+"%");
     }
     allowed=yes; speech=0;
-    verdict=(timeout?"Timed out / ":yes?"Admitted / ":"Denied / ")+v.reason()+"   "+(delta>0?"+$":"-$")+std::to_string(std::abs(delta));
+    verdict=string(timeout?"Timed out / ":yes?"Admitted / ":"Denied / ")+(v.copy?"Stolen face / ":"")+v.reason()+"   "+(delta>0?"+$":"-$")+std::to_string(std::abs(delta));
     phase=Phase::Leave; age=0; cue(Stamp);
     if(yes && v.mimic()){
         save.scares++; incident=Incident::Tail; threat=6.4f; intruder=v.style;
@@ -87,10 +123,16 @@ void Game::decide(bool yes,bool timeout){
 }
 void Game::tick(float dt){
     if(screen!=Screen::Duty || deployed)return;
+    weather(dt);
+    shutter=std::clamp(shutter+(closed?dt:-dt)*2.45f,0.f,1.f);
+    if(blackout>0){
+        blackout=std::max(0.f,blackout-dt);
+        if(!blackout)cue(Chime);
+        return;
+    }
     reportTime=std::max(0.f,reportTime-dt);
     dispatch();
     speech=std::max(0.f,speech-dt); noise=std::max(0.f,noise-dt);
-    shutter=std::clamp(shutter+(closed?dt:-dt)*2.45f,0.f,1.f);
     if(incident!=Incident::Quiet)threat-=dt;
     if(incident==Incident::Tail && threat<=0){
         incident=Incident::Attack; threat=(owns(Alarm)?8.f:5.f)-.5f*(save.night-1);
@@ -118,6 +160,15 @@ void Game::tick(float dt){
     }
     if(phase==Phase::Walk && age>=3.45f){
         age=0;phase=Phase::Inspect;left=limit();cue(Chime);
+        if(person().memory)message(person().name+(person().memory>0?"  /  You let me through last time.":"  /  You turned me away last time."));
+        if(index==eventAt && incident==Incident::Quiet){
+            if(eventKind==0){cue(Phone);message("LINE 09    /    I can hear you through my teeth.");}
+            if(eventKind==1){cue(Footfall);echo=2.4f;message("REAR SENSOR    /    Footsteps inside the booth");}
+            if(eventKind==2){
+                if(owns(Generator))message("GRID FAULT    /    Backup power online");
+                else {blackout=2.6f;noise=.32f;cue(Cut);message("Grid restored    /    Another voice on the line");}
+            }
+        }
     }else if(phase==Phase::Inspect){
         for(int i=1;i<=Heat;i++){
             if(scan[i]>0 && !ready(i) && active()){
@@ -140,7 +191,15 @@ void Game::tick(float dt){
         else phase=Phase::Clear;
         dispatch();
     }else if(phase==Phase::Clear && incident==Incident::Quiet && defended && traced){
-        screen=save.cash<0?Screen::Fired:save.night==3?Screen::Won:Screen::Shop;
+        screen=save.cash<0?Screen::Fired:save.night==nights?Screen::Won:Screen::Shop;
+        if(!mistakes)awards|=Accurate;
+        if(screen==Screen::Won)awards|=Dawn;
+        save.stock=field.pack;
+        if(screen==Screen::Shop){
+            save.points++;
+            // The district falls further each dawn, especially after a compromised shift.
+            infect(9+std::min(8,mistakes*2));
+        }
         cue(screen==Screen::Fired?Death:Bell);
     }
 }

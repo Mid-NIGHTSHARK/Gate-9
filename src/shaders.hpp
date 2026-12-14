@@ -23,6 +23,7 @@ uniform sampler2D texture0;
 uniform vec3 eye;
 uniform vec4 threats[12]; // x, z, core height, variant
 uniform vec4 streetFx;
+uniform vec4 climate; // rain, lightning, interior, infection
 uniform vec3 subject;
 uniform vec4 state; // time, power, booth, active scan
 float sat(float v){return clamp(v,0.,1.);}
@@ -95,13 +96,28 @@ void main(){
    light+=gold*lamp(vec3(2.3,2.8,1.5)-p,n,1.1)*2.3;
    light+=blue*lamp(vec3(-1.3,2.,.2)-p,n,.45)*.58;
  }
+ float room=climate.z;
+ vec3 ambient=room==1.?vec3(.16,.91,.8):room==2.?vec3(1.,.55,.24):
+              room==3.?vec3(1.,.21,.045):room==5.?vec3(.92,.14,.45):vec3(.14,.58,1.);
+ if(room>.5){
+   float row=mod(p.z-2.+2.65,5.3)-2.65;
+   vec3 local=vec3(4.25*sign(p.x)-p.x,4.55-p.y,-row);
+   light=vec3(.115,.16,.23)+ambient*lamp(local,n,.126)*4.;
+   light+=vec3(.68,.82,.94)*lamp(eye-p,n,.14)*1.48;
+   light+=vec3(.11,.8,1.)*(streetFx.y*2.+streetFx.z)/(1.+.31*d*d);
+ }
  vec3 col=base*light;
  if(wet){
    float warp=(texture(texture0,p.xz*vec2(.75,4.)).g-.5);
    float dx=p.x+.53*warp;
    float rough=.35+grit*.62+warp*.38+.23*grain;
    col*=.58;
-   if(booth<-.5){
+   if(room>.5){
+     vec2 offset=vec2(dx,p.z)-eye.xz;
+     vec2 reflected=eye.xz+offset*(1.+4.6/eye.y);
+     float z=mod(reflected.y+.65,5.3)-2.65;
+     col+=ambient*rough*.69/(1.+sq((abs(reflected.x)-4.25)*.81)+sq(z*1.2));
+   }else if(booth<-.5){
      // Rippled, elongated reflections of the lamps and the overhead signs.
      float puddle=smoothstep(.31,.68,texture(texture0,p.xz*.087).r+.15*warp);
      float ripple=texture(texture0,p.xz*vec2(.27,2.7)+vec2(t*.017,0.)).r-.5;
@@ -174,7 +190,7 @@ void main(){
    mist+=streetFx.w==1.?vec3(.16,.026,0.):streetFx.w==2.?vec3(.015,.08,.03):vec3(.053,0.,.087);
    fog+=.25*(1.-fog)*sat((d-3.)*.084)*exp(-sq((p.y-.43)*1.48))*(.8+.3*haze);
    // Approximate shafts of rain-lit air with the closest point along the view ray.
-   if(d>1.){
+   if(d>1. && room<.5){
      float side=sign(p.x);
      vec3 lampPos=vec3(side*7.75,3.,floor(p.z*.1+.5)*10.);
      vec3 q=eye-v*clamp(dot(eye-lampPos,v),0.,d)-lampPos;
@@ -183,6 +199,24 @@ void main(){
           (.38*cone*exp(-dot(q.xz,q.xz)/(cone*cone*2.+.05)))*sat(1.55+q.y*.53);
    }
    if(lit || tag==249.)fog*=.52;
+ }
+ if(room>.5){
+    mist=ambient*.238+vec3(.03,.05,.085);
+    vec3 scatter=vec3(0.);
+    // Sample illuminated fog along the sightline under the ceiling strips.
+    float stride=min(26.,d)/10.;
+    for(int k=0;k<10;k++){
+        vec3 samplePos=eye-v*(float(k)+grain)*stride;
+        vec2 off=vec2(abs(samplePos.x)-4.25,mod(samplePos.z+.65,5.3)-2.65);
+        scatter+=ambient*stride*.033*exp(-dot(off,off)*.64)*sat(1.32-samplePos.y*.22);
+    }
+    col+=scatter;
+ }else if(booth<-.5){
+    fog=sat(fog*(.83+.38*climate.x));
+    mist+=vec3(.24,.007,.04)*climate.w;
+    float bolt=smoothstep(0.,.43,climate.y);
+    col+=vec3(.44,.58,.73)*bolt*sat(.74+n.y*.36);
+    mist+=vec3(.37,.46,.6)*bolt;
  }
  col=mix(col,mist,fog);
  if(booth>.1 && p.z<-.05){

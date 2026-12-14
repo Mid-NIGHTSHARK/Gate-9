@@ -14,15 +14,26 @@ inline Input pilot(const Field& f){
         goal=e->pos;
         height=e->core();
         i.fire=true;
+        if(f.enemies.size()>=4 && f.charge==100)i.chain=true;
+        if(f.health<55 && f.pack[Med])i.item=Med;
         i.burst=(goal-f.player).length()<4;
+    }else if(f.interiorCase()){
+        goal=f.objective();
+        if(f.portal()!=f.room && (f.onSite()?f.atExit():f.portal()==f.destination))i.pressed=true;
+        i.interact=f.atObjective() && !f.stageDone();
+        i.forward=i.interact || i.pressed?0:1;
     }else if(f.nearest()>=0){
         goal=f.sites[f.nearest()];
         i.interact=(goal-f.player).length()<2;
         i.forward=i.interact?0:1;
+    }else if(f.finished && f.room!=Street){
+        i.pressed=f.atExit();i.forward=i.pressed?0:1;
     }else if(f.finished){
         i.pressed=f.atDoor();i.forward=i.pressed?0:1;
     }
     Ground dir=goal-f.player;
+    if(i.forward>0)for(int j=0;j<4;j++)
+        if(f.fixture(j) && fixtures[f.room][j].contains(f.player+dir.unit()*.52f,.25f))i.dash=true;
     i.lookX=std::atan2(dir.x,-dir.z)-f.yaw;
     i.lookY=std::atan2(height-f.eye(),dir.length())-f.pitch;
     return i;

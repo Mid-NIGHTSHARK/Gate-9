@@ -7,8 +7,14 @@
 #include <iostream>
 using namespace gate;
 void until(Game& g, Phase p){
-    for(int i=0;i<1000 && g.phase!=p && g.screen==Screen::Duty;i++){
-        if(g.call()!=Call::Patrol)assert(respond(g));
+    for(int i=0;i<1000 && (g.phase!=p || g.blackout>0) && g.screen==Screen::Duty;i++){
+        if(g.call()!=Call::Patrol && !respond(g)){
+            const auto& f=g.field;
+            std::cerr<<"Stalled seed "<<g.save.seed<<" night "<<g.save.night<<" job "<<int(f.job)
+                     <<" mission "<<int(f.mission)<<" room "<<f.room<<" stage "<<f.stage<<" HP "<<f.health
+                     <<" position "<<f.player.x<<","<<f.player.z<<" remaining "<<f.enemies.size()<<"\n";
+            assert(false);
+        }
         g.tick(.02f);
     }
     assert(g.phase==p);
@@ -72,12 +78,81 @@ void combat(){
     for(int i=0;i<100;i++)g.patrol(.01f,{});
     assert(f.enemies.size()==10 && f.enemies[7].hp==10 && f.charge==20);
 }
+void cityRules(){
+    Game g;g.begin({19});
+    g.line[0].fault=Fault::Clear;
+    int known=g.person().style;
+    g.decide(true);assert(g.save.infection==23);
+    auto save=g.save;save.night=2;
+    g.begin(save);
+    bool copied=false;
+    for(const auto& person:g.line)if(person.copy && person.style==known)copied=true;
+    assert(copied);
+    g.line[0].fault=Fault::Clear;g.decide(false);
+    assert(g.save.infection==29);
+    g.screen=Screen::Shop;g.save.points=2;
+    assert(!g.train(Prism) && g.train(Lens) && g.train(Prism) && !g.train(Prism));
+    g.begin(g.save,Accurate|Medic|Slayer);
+    assert(g.field.charge==70 && g.field.pack[Med]==2 && g.field.pack[Shield]==2);
+    g.deploy();
+    auto& f=g.field;
+    Input key;key.pressed=true;
+    Input focus;focus.focus=true;g.patrol(.01f,focus);
+    assert(f.focus>4.9f && f.charge==20);
+    Input item;item.item=Shield;g.patrol(.01f,item);
+    assert(f.dome && f.pack[Shield]==1);
+    g.spawn({0,.5f},Kind::Walker);f.enemies[0].attack=0;g.patrol(.02f,{});
+    assert(f.health==100);
+    item.item=Nova;g.patrol(.01f,item);
+    assert(f.enemies.empty() && f.pack[Nova]==0);
+    f.health=14;item.item=Med;g.patrol(.01f,item);
+    assert(f.health==56 && f.pack[Med]==1);
+    g.spawn({0,0},Kind::Runner);
+    int beforeFinish=f.charge;Input finish;finish.finish=true;g.patrol(.016f,finish);
+    assert(f.enemies.empty() && f.finisher && f.charge==beforeFinish+35);
+    f.player=salvage[0];g.patrol(.01f,key);
+    auto after=f.pack;assert(f.looted[Street]==1);
+    g.patrol(.01f,key);assert(f.pack==after);
+    f.player=crates[1];g.patrol(.01f,{});
+    assert(f.broken[Street]&2);
+    for(int side=0;side<=1;side++){
+        Place place=side?Shops:Metro,secret=side?Vault:Archive;
+        f.player=entrance[place];g.patrol(.01f,key);
+        assert(f.room==place);
+        f.player=entrance[secret];g.patrol(.01f,key);
+        assert(f.room==secret);
+        f.player={0,2};g.patrol(.01f,key);assert(f.room==place);
+        f.player={0,2};g.patrol(.01f,key);assert(f.room==Street);
+    }
+    assert(g.save.secrets==3 && (g.awards&Explorer));
+    g.save.clues=127;g.save.infection=12;assert(g.outcome()=="THE TRUTH");
+    g.save.infection=52;assert(g.outcome()=="QUARANTINE");
+    g.save.infection=81;assert(g.outcome()=="OVERRUN");
+    g.begin({12,4});g.defended=true;g.index=3;
+    for(int i=0;i<3;i++)g.line[i].fault=Fault::Clear;
+    g.deploy();assert(f.mission==Case::Missing);
+    auto site=f.destination;
+    f.player=entrance[site];g.patrol(.01f,key);
+    assert(f.onSite());
+    f.player=f.objective();
+    Input scan;scan.interact=true;
+    for(int i=0;i<55;i++)g.patrol(.02f,scan);
+    assert(f.stage==1 && !f.enemies.empty());
+    f.player={0,2};g.patrol(.01f,key);assert(f.room==Street && f.enemies.empty() && !f.waiting.empty());
+    f.player={0,2};g.patrol(.01f,key);assert(!g.deployed && !g.traced && !f.waiting.empty());
+    assert(respond(g) && g.traced && g.save.rescued==1 && f.waiting.empty());
+    g.survival(35,0);
+    for(int i=0;i<5000 && f.wavesCleared<8 && g.screen==Screen::Duty;i++){
+        g.patrol(.033f,pilot(f));g.sounds.clear();
+    }
+    assert(f.wavesCleared==8 && f.endless && !f.finished && g.deployed && (g.awards&Veteran));
+}
 int main(){
-    combat();
+    combat();cityRules();
     for(unsigned seed=0;seed<100;seed++){
         Game g;g.begin({seed});
-        for(int n=1;n<=3;n++){
-            assert(g.save.night==n && int(g.line.size())==4+n);
+        for(int n=1;n<=nights;n++){
+            assert(g.save.night==n && int(g.line.size())==std::min(7,4+n));
             for(auto& v:g.line){
                 if(g.phase==Phase::Leave)until(g,Phase::Walk);
                 if(g.incident==Incident::Tail){
@@ -93,9 +168,9 @@ int main(){
                 assert(!g.use(Refuse));
             }
             advance(g,4);
-            assert(!g.mistakes && g.right==n+4 && g.defended && g.traced && g.field.kills>10);
-            if(n==3){assert(g.screen==Screen::Won);break;}
-            assert(g.screen==Screen::Shop && g.buy(n) && !g.buy(n));
+            assert(!g.mistakes && g.right==std::min(7,n+4) && g.defended && g.traced && g.field.kills>10);
+            if(n==nights){assert(g.screen==Screen::Won && g.save.clues==127);break;}
+            assert(g.screen==Screen::Shop && g.buy(n%GearCount) && !g.buy(n%GearCount));
             auto s=g.save;s.night++;g.begin(s);
         }
     }
@@ -174,5 +249,5 @@ int main(){
     late.tick(1);assert(late.screen==Screen::Duty && respond(late));
     assert(late.call()==Call::Trace && respond(late));
     late.tick(.1f);assert(late.screen==Screen::Shop);
-    std::cout<<"100 full campaigns, 600 field missions, dodge, chain, boss, timeout, insolvency, breach and equipment checks passed.\n";
+    std::cout<<"100 full campaigns, 1400 field missions, dodge, chain, boss, timeout, insolvency, breach and equipment checks passed.\n";
 }

@@ -13,7 +13,7 @@ build:
 build/gate9: src/*.cpp src/*.hpp Makefile | build
 	$(CXX) $(CXXFLAGS) $(RAY) src/*.cpp -o $@ $(LIBS)
 test: | build
-	$(CXX) $(CXXFLAGS) tests/rules.cpp src/game.cpp src/field.cpp -o build/rules
+	$(CXX) $(CXXFLAGS) tests/rules.cpp src/game.cpp src/field.cpp src/campaign.cpp -o build/rules
 	./build/rules
 run: all
 	./build/gate9

@@ -82,7 +82,7 @@ struct Scene {
     RenderTexture plate{},frame{},feed{},signs{};
     std::vector<Halo> halos;
     Camera cam{};
-    int eyeLoc,subLoc,stateLoc,clockLoc,threatLoc,fxLoc;
+    int eyeLoc,subLoc,stateLoc,clockLoc,threatLoc,fxLoc,climateLoc;
     float t=0;
     bool title=false;
     V visitor{};
@@ -91,6 +91,7 @@ struct Scene {
     void draw(const Game& g,float clock,Camera camera,bool menu,bool cctv=false);
     void composite(R dest,float glitch);
     void tunnel();
+    void interior(const Game& g);
     void city(const Game& g);
     void streetSign(V center,V axis,float width,int row);
     void emitter(const Field& f);

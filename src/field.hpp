@@ -22,7 +22,34 @@ constexpr Ground districts[][3]={
     {{5,-14},{-7,-24},{3,-34}},
     {{-7,-16},{7,-27},{-4,-35}}
 };
-constexpr const char* locations[]={"South market","Tram depot","Ward 12"};
+constexpr const char* locations[]={"South market","Tram depot","Ward 12","East Hill","North Pit","Flood line","Ground zero"};
+enum Place {Street, Hospital, Flats, Metro, Shops, Archive, Vault, Places};
+constexpr const char* placeName[]={"Gate 09","Hospital","Apartments","Underpass","Old shops","Archive","Cold store"};
+constexpr Ground entrance[]={{0,0},{-9,-10},{9,-16},{-9,-28},{9,-33},{-7,-34},{7,-34}};
+constexpr Ground salvage[]={{-5,-21},{5,-31}};
+constexpr Ground crates[]={{-4,-7},{4,-14},{-3,-25},{5,-34}};
+struct Fixture {
+    Ground p;
+    float w,d,height;
+    bool contains(Ground v,float pad=0)const{
+        return std::abs(v.x-p.x)<w+pad && std::abs(v.z-p.z)<d+pad;
+    }
+};
+// Half extents used by both the renderer and collision tests.
+constexpr Fixture fixtures[Places][4]={
+    {},
+    {{{-6,-5},2.4f,.65f,1.14f},{{5,-17},.79f,3,1.4f},{{-7,-24},1,3,1.12f},{{2,-34},2,.65f,1.12f}},
+    {{{6,-7},3.2f,.6f,1.45f},{{-6,-15},3,.65f,1.37f},{{7,-24},2,.6f,1.22f},{{-6,-28},1.1f,.67f,1.25f}},
+    {{{6,-9},1.1f,2.4f,1.18f},{{-6,-15},1.2f,2.5f,1.27f},{{7,-21},1,1.7f,1.19f},{{-7,-27},1,2,1.23f}},
+    {{{-7,-7},.64f,3,1.62f},{{4,-6},.71f,3,1.62f},{{-5,-16},.7f,2.8f,1.62f},{{7,-25},.72f,4,1.62f}},
+    {},{}
+};
+enum class Case { Passes, Rescue, Missing, Grid, Source };
+constexpr const char* caseTitle[]={"Pass trace","Evacuation","Missing person","Grid failure","Patient zero"};
+enum Item { Med, Nova, Shield, Items };
+constexpr const char* itemName[]={"First aid","Nova charge","Aegis dome"};
+enum Badge { Accurate=1, Medic=2, Explorer=4, Slayer=8, Dawn=16, Veteran=32 };
+enum Skill { Lens, Prism, Barrier, Bastion, Salvager, Surgeon, Skills };
 enum class Call { Patrol, Defense, Trace };
 enum class Kind { Walker, Runner, Brute, Siren };
 struct Enemy {
@@ -32,23 +59,55 @@ struct Enemy {
     float stagger=0,flash=0,attack=.6f,age=0,angle=0;
     Ground aim{};
     float windup=0,lunge=0;
-    bool warden=false,enraged=false;
+    bool warden=false,enraged=false,choir=false,source=false;
+    bool boss()const{return warden || choir || source;}
     float warning()const{return kind==Kind::Siren?1.45f:kind==Kind::Brute?1.1f:.75f;}
-    float radius()const{return warden?4.45f:kind==Kind::Brute?3.6f:kind==Kind::Siren?2.15f:.94f;}
+    float radius()const{return choir?3.1f:warden?4.45f:kind==Kind::Brute?3.6f:kind==Kind::Siren?2.15f:.94f;}
+    Ground echoCenter(float side)const{
+        auto d=(aim-pos).unit();
+        return aim+Ground{-d.z,d.x}*(side*5.6f);
+    }
+    bool areaHit(Ground p)const{
+        if((p-aim).length()<=radius())return true;
+        return choir && ((p-echoCenter(-1)).length()<=radius() || (p-echoCenter(1)).length()<=radius());
+    }
     float core()const{return kind==Kind::Siren?2.15f+.19f*std::sin(age*3):kind==Kind::Runner?.93f:1.32f*scale();}
-    float scale()const{return warden?1.69f:kind==Kind::Brute?1.37f:kind==Kind::Runner?.82f:1.f;}
+    float scale()const{return choir?1.52f:warden?1.69f:kind==Kind::Brute?1.37f:kind==Kind::Runner?.82f:1.f;}
 };
 struct Burst {Ground pos;float height,age;bool killed;};
 struct Link {Ground pos;float height;};
 struct Input {
     float forward=0,side=0,lookX=0,lookY=0;
-    bool sprint=false,fire=false,burst=false,vent=false,interact=false,pressed=false,again=false,dash=false,chain=false;
+    bool sprint=false,fire=false,burst=false,vent=false,interact=false,pressed=false,again=false,dash=false,chain=false,focus=false,finish=false;
+    int item=-1;
 };
 struct Field {
     Call job=Call::Patrol;
+    Case mission=Case::Passes;
+    Place room=Street,destination=Street;
+    bool endless=false,escort=false,ambushed=false;
+    int stage=0,subject=0,wavesCleared=0;
+    Ground survivor{},domePos{},novaPos{},stillPos{},finisherPos{};
+    float dome=0,nova=0,focus=0,finisher=0,still=0;
+    int dodges=0;
+    std::array<int,Items> pack{1,1,1};
+    std::array<int,Places> looted{},broken{};
+    std::vector<Enemy> waiting;
+    bool fixture(int i)const{return fixtures[room][i].w>0 && !(broken[room]&(16<<i));}
+    bool interiorCase()const{return job==Call::Trace && mission!=Case::Passes && !finished;}
+    bool onSite()const{return interiorCase() && room==destination;}
+    bool atExit()const{return std::abs(player.x)<=2.25f && player.z>=.9f;}
+    Place portal()const;
+    int cache()const;
+    Ground objective()const;
+    std::string action()const;
+    std::string interaction()const;
+    int finisherTarget()const;
+    bool atObjective()const{return onSite() && (objective()-player).length()<2.45f;}
+    bool stageDone()const{return stage>=(mission==Case::Rescue?1:mission==Case::Missing?2:3);}
     Ground player{0,1.6f},impact{},pulseCenter{};
     float yaw=0,pitch=-.06f,walk=0,motion=0,step=0,clock=0;
-    float delay=0,shot=0,impactY=0,hit=0,pulse=0,vent=0,damage=0,progress=0;
+    float delay=0,shot=0,impactY=0,hit=0,pulse=0,pulseVisual=0,vent=0,damage=0,progress=0;
     Ground drift{};
     float noteTime=0,dash=0,cooldown=0,arc=0,critical=0;
     int charge=50;
@@ -66,8 +125,8 @@ struct Field {
     Ground right()const{return {std::cos(yaw),std::sin(yaw)};}
     float eye()const{return 1.58f+.031f*std::sin(walk)*motion;}
     // Use the full illuminated entrance instead of a single point on the wall.
-    bool atDoor()const{return std::abs(player.x-door.x)<=2.25f && player.z>=door.z-2.95f;}
-    bool atKit()const{return medkit && (supplies-player).length()<2.2f;}
+    bool atDoor()const{return !endless && room==Street && atExit();}
+    bool atKit()const{return room==Street && medkit && (supplies-player).length()<2.2f;}
     int nearest()const;
     void say(const std::string& text,float time=2.4f){note=text;noteTime=time;}
 };

@@ -22,7 +22,11 @@ struct App {
     bool captured=false,fieldGuide=false;
     bool paused=false,manual=false,quit=false,test=false,click=false,hover=false,saveError=false;
     float clock=0,dt=0,yaw=0,pitch=0,zoom=0,tween=0,entry=0;
-    int hot=-1;
+    int hot=-1,medals=0,best=0;
+    bool notebook=false,training=false;
+    void record();
+    void journal();
+    void endless();
     P mouse{};
     R viewport{};
     void load();

@@ -14,6 +14,8 @@ void cable(V a,V b,float sag){
 }
 unsigned aura(const Enemy& e){
     if(e.flash)return 0x8effff;
+    if(e.source)return 0x8cff23;
+    if(e.choir)return 0xff30dd;
     if(e.warden)return e.enraged?0xff143b:0xffc83d;
     switch(e.kind){
         case Kind::Siren:return 0xbc61ff;
@@ -46,6 +48,11 @@ void warningZone(const Enemy& e){
             }
         }
     }else{
+        if(e.choir)for(float side:{-1.f,1.f}){
+            V echo=atHeight(e.echoCenter(side),.115f);
+            ring(echo,e.radius(),.066f,c);
+            ring(echo,e.radius()*(1-progress),.039f,c);
+        }
         ring(end,e.radius(),.065f,c);
         ring(end,e.radius()*(1-progress),.039f,c);
         for(int j=0;j<16;j++){
@@ -72,6 +79,11 @@ void mimic(const Enemy& e){
     V chest=Y*(e.core()/s);
     if(e.kind==Kind::Siren){
         rlTranslatef(0,e.core(),0);
+        if(e.choir)for(int j=0;j<12;j++){
+            float a=j*PI/6-e.age;
+            V root=v(cosf(a),sinf(a),0);
+            tube(root*.69f,root*.97f-Z*.21f,.075f,hot,0,5);
+        }
         for(int j=0;j<7;j++){
             float a=j*2*PI/7+e.age*1.5f;
             V dir=v(cosf(a),sinf(a),0),side=v(-sinf(a),cosf(a),0);
@@ -95,6 +107,9 @@ void mimic(const Enemy& e){
     float bulk=heavy?1.37f:1.f;
     V hip=chest-v(0,fast?.48f:.51f,fast?.38f:.1f);
     float lift=heavy?charge:e.lunge?.55f:0;
+    float swipe=e.kind==Kind::Walker && e.attack>.65f?sinf((1.1f-e.attack)*PI/.45f):0;
+    if(e.lunge)rlRotatef(13,1,0,0);
+    else if(e.stagger)rlRotatef(-5,1,0,0);
     V skull=chest+v(.05f*stride,fast?.196f:.372f-.088f*charge,e.stagger?-.12f:.127f);
     tube(hip,chest,.137f*bulk,joint,.28f*bulk,7);
     tube(chest,skull,.154f,shell,.102f,7);
@@ -111,7 +126,7 @@ void mimic(const Enemy& e){
         tube(knee+Z*.11f,foot+Z*.055f,.024f,hot,.003f,4);
         V shoulder=chest+v(.314f*bulk*side,.128f+.19f*lift,0);
         V elbow=shoulder+v(side*.186f*bulk,-.39f+.49f*lift,-.15f-phase*.19f);
-        V hand=elbow+v(side*.051f,-.429f+.61f*lift,.27f-phase*.29f+.3f*charge);
+        V hand=elbow+v(side*.051f,-.429f+.61f*lift+.51f*swipe,.27f-phase*.29f+.3f*charge+.53f*swipe);
         tube(chest,shoulder,.18f*bulk,shell,.138f*bulk,6);
         tube(shoulder,elbow,.13f*bulk,shell,.073f*bulk,6);
         tube(elbow,hand,.151f*bulk,shell,.062f*bulk,6);
@@ -134,6 +149,16 @@ void mimic(const Enemy& e){
         tube(skull+v(.028f*side,-.034f,.239f),skull+v(.172f*side,.046f,.166f),.039f,hot,.022f,4);
         tube(skull+v(side*.13f,.06f,0),skull+v(side*.251f,.32f,-.17f),.077f,shell,0,5);
         if(heavy)oval(shoulder,v(.25f,.23f,.24f),shell,4,6);
+    }
+    if(e.source)for(int j=0;j<8;j++){
+        float side=j%2?-1:1;
+        V p=chest-Z*.24f;
+        for(int i=1;i<=7;i++){
+            float phase=j*2.32f+i*.76f+e.age*3.1f;
+            V next=p+v(side*(.18f+.11f*cosf(phase)),.09f*(j/2-1.5f)+.14f*sinf(phase),-.12f*cosf(phase*.41f));
+            tube(p,next,.14f-.015f*i,i%2?hot:joint,.125f-.015f*i,6);
+            p=next;
+        }
     }
     if(e.warden){
         for(int k=-5;k<=5;k++){
@@ -162,16 +187,18 @@ void barricade(V center,float w){
 }
 void Scene::streetSign(V center,V axis,float width,int row){
     V a=axis*(width*.5f),b=Y*(width*.0625f);
-    float low=1-(row+1)*.125f;
+    float low=1-(row+1)*.0625f;
     rlEnd();rlSetTexture(signs.texture.id);rlBegin(RL_QUADS);
     rlColor4ub(255,255,255,249);
     vertex(center-a-b,0,low);vertex(center+a-b,1,low);
-    vertex(center+a+b,1,low+.125f);vertex(center-a+b,0,low+.125f);
+    vertex(center+a+b,1,low+.0625f);vertex(center-a+b,0,low+.0625f);
     rlEnd();rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
 }
 void Scene::city(const Game& g){
     const auto& f=g.field;
     std::mt19937 rng(804);
+    if(f.room!=Street)interior(g);
+    else{
     box({0,-.115f,-17},34,.22f,55,rgb(0x414959,253));
     for(int s:{-1,1}){
         float side=float(s);
@@ -284,7 +311,7 @@ void Scene::city(const Game& g){
     box({0,6.18f,-18},21,.74f,3.12f,dark);
     for(float z:{-19.45f,-16.55f})box({0,5.9f,z},21,.14f,.24f,zinc);
     box({0,5.23f,-16.59f},8.1f,1.19f,.32f,dark);
-    streetSign({0,5.23f,-16.4f},X,8,g.save.night-1);
+    streetSign({0,5.23f,-16.4f},X,8,(g.save.night-1)%3);
     streetSign({0,5.23f,-16.78f},X*-1,8,7);
     for(int j=-3;j<=3;j++)box({j*2.9f,5.7f,-18},1.35f,.06f,.26f,glow(0x90ecfe));
     for(int k=0;k<4;k++)cable({-10,8.f+k*.63f,-5.f-k},{10,7.f+k*.57f,-9.f-k},1.4f+.35f*k);
@@ -315,19 +342,88 @@ void Scene::city(const Game& g){
         light(base+Y*.26f,2,0x51ffbb);
     }
     // Rain drifts through the pools of light.
-    for(int i=0;i<440;i++){
+    for(int i=0;i<int(780*g.rain);i++){
         float y=6.f-fmodf(t*(5+(i%7)*.3f)+i*3.14f,6);
         V a={float(int(rng()%2200)-1100)*.01f,y,4-float(rng()%4300)*.01f};
         if(Vector3Distance(a,cam.position)>1.65f)
             beam(a,a+v(.032f,.19f,0),.008f,.008f,rgb(0x8d9fa9));
     }
-    for(int j=0;j<55;j++){
+    for(int j=0;j<int(99*g.rain);j++){
         float phase=fmodf(t*2.9f+j*.731f,1);
         V impact={float(int(rng()%1300)-650)*.01f,.014f,3-float(rng()%3900)*.01f};
         if(Vector3Distance(impact,cam.position)<13)
             ring(impact,.02f+.169f*phase,.006f,shade(zinc,1-.44f*phase),9);
     }
-    if(f.job==Call::Trace)for(int i=0;i<3;i++)if(!(f.scanned&(1<<i))){
+    if(g.owns(Floodlights)){
+        for(float side:{-1.f,1.f}){
+            V a={side*2.76f,3.2f,3.48f};
+            box(a,1.15f,.26f,.17f,glow(0x55eeff));light(a-Z*.11f,3.1f,0x38bbff);
+        }
+        ring(atHeight(door,.1f),5,.021f,glow(0x54c2ea));
+    }
+    // Residents cross between lit doors and hurry out of view during alarms.
+    if(!f.endless && f.enemies.empty() && f.job!=Call::Trace){
+        for(int i=0;i<3;i++){
+            float side=i==1?1.f:-1.f;
+            float u=fmodf(f.clock*.089f+i*.31f,1);
+            float z=-9-i*10.f-4.5f*cosf(PI*u);
+            V p={side*(9.2f-1.38f*sinf(u*PI)),.08f,z};
+            human(p,g.line[i].style,sinf(f.clock*6+i),-side*41*cosf(PI*u));
+        }
+    }
+    if(!f.endless)for(int j=Hospital;j<=Shops;j++){
+        auto loc=entrance[j];float side=loc.x>0?1.f:-1.f;
+        V p={side*9.97f,1.43f,loc.z};
+        unsigned tint=f.interiorCase() && f.destination==j?0xffae32:0x4edbff;
+        box(p,.16f,2.8f,3.14f,dark);
+        for(int k:{-1,1}){
+            box(p+Z*(k*1.41f),.21f,2.73f,.091f,glow(tint));
+            box(p+Z*(k*.68f)-X*(side*.11f),.08f,2.56f,1.31f,steel);
+            box(p+v(-side*.16f,.44f,k*.68f),.08f,.57f,.86f,dark);
+        }
+        streetSign(p+v(-side*.25f,1.54f,0),Z*side,4.8f,7+j);
+        light(p-X*(side*.41f),2.85f,tint);
+        ring(atHeight(loc,.12f),1.14f,.049f,glow(tint));
+    }
+    }
+    for(int i=0;i<2;i++)if(!(f.looted[f.room]&(1<<i))){
+        V p=atHeight(salvage[i],.34f);
+        box(p,1.18f,.62f,.72f,dark);box(p+Y*.25f,1.22f,.15f,.76f,steel);
+        for(float side:{-1.f,1.f})box(p+X*(side*.41f),.072f,.68f,.787f,glow(0x268fe5));
+        box(p+Y*.36f,.28f,.042f,.18f,glow(0xb4ffff));light(p+Y*.47f,1.5f,0x288aff);
+    }
+    for(int j=0;j<4;j++)if(!(f.broken[f.room]&(1<<j))){
+        V p=atHeight(crates[j],.49f);
+        box(p,1.05f,.98f,1.05f,steel);
+        for(float s:{-1.f,1.f}){
+            box(p+Y*(s*.378f),1.07f,.11f,1.07f,dark);
+            box(p+Y*(s*.28f),1.08f,.042f,1.08f,glow(0xff6323));
+            for(float d:{-1.f,1.f})beam(p+v(-.32f,d*.26f,.54f*s),p+v(.32f,-d*.26f,.54f*s),.073f,.067f,stripe);
+        }
+        light(p+Y*.53f,1.4f,0xff4110);
+    }
+    if(f.onSite()){
+        V survivor=atHeight(f.survivor);
+        if(f.escort)human(survivor,g.line[f.subject].style,(f.player-f.survivor).length()>1.5f?sinf(9*t):0,
+             atan2f(f.player.x-f.survivor.x,f.player.z-f.survivor.z)*RAD2DEG);
+        if(!f.stageDone()){
+            V p=atHeight(f.objective());
+            ring(p+Y*.05f,1.13f,.042f,glow(0xffc13a));
+            if(f.mission==Case::Rescue || (f.mission==Case::Missing && f.stage>0)){
+                human(p,g.line[f.subject].style,0,atan2f(f.player.x-p.x,f.player.z-p.z)*RAD2DEG);
+            }else if(f.mission==Case::Missing){
+                oval(p+Y*.29f,v(.5f,.31f,.32f),stripe);
+                box(p+Y*.58f,.27f,.055f,.17f,glow(0xeeeeac));
+            }else{
+                box(p+Y*.87f,.97f,1.73f,.72f,steel);
+                for(int j=0;j<6;j++)box(p+Y*(.34f+.13f*j),1.f,.056f,.74f,dark);
+                for(int j:{-1,1})box(p+v(0,1.39f,.38f*j),.73f,.39f,.054f,glow(0xf8a235));
+                if(f.mission==Case::Source)oval(p+Y*1.98f,v(.48f,.49f,.49f),glow(0xff1753));
+            }
+            light(p+Y*1.58f,2.17f,0xff9314);
+        }
+    }
+    if(f.job==Call::Trace && f.mission==Case::Passes)for(int i=0;i<3;i++)if(!(f.scanned&(1<<i))){
         V p=atHeight(f.sites[i]);
         human(p,g.admitted[i] || i==f.carrier?g.line[i].style:(g.line[i].style+5)%20,0,atan2f(cam.position.x-p.x,cam.position.z-p.z)*RAD2DEG);
         tube(p+Y*.008f,p+Y*.015f,.75f,rgb(0x367d88));
@@ -357,10 +453,30 @@ void Scene::city(const Game& g){
             beam(p,p+offset*(.21f*(1-u)),.027f,.027f,glow(i%3?0x62f5ff:0xff8c3a));
         }
     }
-    if(f.pulse>6.44f){
-        float r=(7-f.pulse)*12;
+    if(f.pulseVisual>0){
+        float r=(.56f-f.pulseVisual)*12;
         auto pt=[&](int j){return atHeight(f.pulseCenter,.22f)+v(cosf(j*PI/32),0,sinf(j*PI/32))*r;};
         for(int j=0;j<64;j++)beam(pt(j),pt(j+1),.097f,.085f,glow(0x72faff));
+    }
+    if(f.dome>0){
+        V p=atHeight(f.domePos,.13f);
+        ring(p,3.5f,.051f,glow(0x44ffca));
+        for(int i=0;i<20;i++){
+            float a=i*PI*.1f+.23f*t;
+            V d=v(cosf(a),0,sinf(a));
+            beam(p+d*3.5f,p+d*3.5f+Y*(.4f+.28f*sinf(a*6)),.048f,.048f,glow(0x57ffbf));
+        }
+    }
+    if(f.nova>0){
+        V p=atHeight(f.novaPos,.49f);
+        for(int i=0;i<4;i++)
+            ring(p+Y*(i*.33f),(.63f-f.nova)*(10-i),f.nova*.17f,glow(0xfa54fa));
+        light(p,f.nova*10,0xb532ff);
+    }
+    if(f.finisher>0){
+        V p=atHeight(f.finisherPos,1);
+        for(int j=0;j<3;j++)ring(p+Y*(j*.49f-.55f),f.finisher*(2+j),.037f,glow(0xa2fcff));
+        light(p,f.finisher*7,0x19eaff);
     }
     if(g.deployed)emitter(f);
 }

@@ -10,7 +10,7 @@ Ground inside(Ground p){
 void decay(float& timer,float dt){timer=std::max(0.f,timer-dt);}
 }
 int Field::nearest()const{
-    if(job!=Call::Trace || finished)return -1;
+    if(job!=Call::Trace || finished || mission!=Case::Passes || room!=Street)return -1;
     int id=-1;
     for(int i=0;i<3;i++)
         if(!(scanned&(1<<i)) && (id<0 || (sites[i]-player).length()<(sites[id]-player).length()))id=i;
@@ -31,6 +31,7 @@ string Game::caseNote()const{
         if(!index)return "Protect the crossing";
         return "Pass #"+line[0].code+(admitted[0]?" entered.":" denied.");
     }
+    if(field.interiorCase())return string(placeName[field.destination])+"   /   #"+line[field.subject].code;
     if(field.job==Call::Trace){
         for(int i=0;i<3;i++)if(admitted[i] && line[i].mimic())return "Breach linked to #"+line[i].code;
         return "Duplicate pass in files 01-03";
@@ -41,16 +42,18 @@ void Game::assign(Call job){
     auto& f=field;
     // Health, supplies, UV charge and streak belong to the whole shift.
     f.job=job;f.finished=false;f.practice=false;f.interrupted=false;
+    f.ambushed=false;f.still=0;f.dodges=0;
     f.scanned=0;f.scanning=-1;f.progress=0;f.enemies.clear();f.bursts.clear();
     f.wave=0;f.rounds=0;f.delay=0;
     if(job==Call::Trace){
-        for(int i=0;i<3;i++)f.sites[i]=districts[save.night-1][i];
+        for(int i=0;i<3;i++)f.sites[i]=districts[(save.night-1)%3][i];
         // An admitted mimic resurfaces. Otherwise one of the passes was copied.
         f.carrier=int((save.seed/7+save.night)%3);
         for(int i=0;i<3;i++)if(admitted[i] && line[i].mimic()){f.carrier=i;break;}
         f.say("Dispatch    /    Check the first three passes",3);
+        planCase();
     }else{
-        f.delay=2;f.rounds=save.night==3?3:2;
+        f.delay=2;f.rounds=save.night==3 || save.night==5 || save.night==7?3:2;
         f.say("Incoming swarm    /    Protect the crossing",2);
     }
 }
@@ -79,12 +82,12 @@ void Game::settle(){
         defended=true;
         message("Gate secured    +$8    /    Lane reopened");
     }else if(f.job==Call::Trace && !traced){
-        traced=true;
+        traced=true;save.clues|=1<<(save.night-1);
         // Return evidence to the inspection desk, including the current open file.
         for(int i=std::max(index,3);i<int(line.size()) && phase!=Phase::Clear;i++){
             if(!line[i].clean()){watchIndex=i;break;}
         }
-        message("Trace closed    +$8    /    Pass #"+line[f.carrier].code);
+        message("Evidence secured    +$8    /    TAB for case log");
     }else return;
     save.cash+=8;f.health=std::min(100,f.health+25);cue(Safe);
 }
@@ -106,8 +109,11 @@ void Game::spawn(Ground pos,Kind kind){
 void Game::nextWave(){
     auto& f=field;
     f.wave++;
-    const bool finale=!f.practice && save.night==3 && f.wave==f.rounds;
-    const int count=2+save.night+f.wave+(f.practice?1:0);
+    const bool finale=f.endless?f.wave%4==0:!f.practice && (save.night==3 || save.night==5) && f.wave==f.rounds;
+    const bool choir=f.endless?f.wave%8==0:save.night==5;
+    f.ambushed=false;f.still=0;
+    const int count=f.endless?std::min(11,3+f.wave):
+        std::min(10,2+std::min(4,save.night)+f.wave+(f.practice?1:0)+save.infection/45);
     for(int i=0;i<count;i++){
         float lane=(i+.5f)/count;
         Ground pos={-9+18*lane,f.player.z-13-(i%3)*2.1f};
@@ -115,12 +121,14 @@ void Game::nextWave(){
         if(i==0 && f.wave>1)pos={f.player.x>0?-9.f:9.f,f.player.z-4};
         Kind kind=i==count-1 && f.wave==f.rounds?Kind::Brute:
                   (i+save.night+f.wave)%3==0?Kind::Runner:Kind::Walker;
-        if(i==1 && (save.night>=2 || f.practice))kind=Kind::Siren;
+        if(i==1 && (save.night>=2 || f.practice) && (!f.endless || f.wave>=2))kind=Kind::Siren;
         if(finale && kind==Kind::Brute)pos.x=0;
         spawn(pos,kind);
         if(finale && kind==Kind::Brute){
             Enemy& boss=f.enemies.back();
-            boss.warden=true;boss.hp=boss.maxHp=20;
+            if(choir){boss.kind=Kind::Siren;boss.choir=true;}
+            else boss.warden=true;
+            boss.hp=boss.maxHp=choir?16:20;
         }
     }
     // A false clearance lets a runner slip into each remaining wave.
@@ -131,9 +139,11 @@ void Game::nextWave(){
 }
 void Game::strike(int index,int amount,float height){
     auto& f=field;auto& e=f.enemies[index];
+    if(e.hp<=0)return;
     e.hp-=amount;e.flash=.11f;e.stagger=std::max(e.stagger,.10f);f.hit=.14f;
     f.bursts.push_back({e.pos,height,0,e.hp<=0});
     if(e.hp<=0){
+        if(e.boss())awards|=Slayer;
         f.kills++;f.streak++;cue(Shatter);
         if(f.streak%5==0){f.health=std::min(100,f.health+15);f.say("5 in a row    /    +15 health",1.4f);}
     }
@@ -146,6 +156,7 @@ void Game::chain(){
     int first=-1;
     float best=.78f;
     for(int i=0;i<int(f.enemies.size());i++){
+        if(f.enemies[i].hp<=0)continue;
         auto d=f.enemies[i].pos-f.player;
         float score=d.unit().dot(f.ahead());
         if(score>best){first=i;best=score;}
@@ -163,16 +174,16 @@ void Game::chain(){
         id=-1;
         for(int j=0;j<int(f.enemies.size());j++){
             float hop=(f.enemies[j].pos-e.pos).length();
-            if(!struck[j] && hop<distance){distance=hop;id=j;}
+            if(!struck[j] && f.enemies[j].hp>0 && hop<distance){distance=hop;id=j;}
         }
     }
 }
 void Game::advanceEnemies(float dt){
     auto& f=field;
-    Ground rally{};
+    Ground rally{};string summoner;
     bool summon=false;
     auto hurt=[&](int damage){
-        if(f.damage || f.dash || f.doorGrace)return;
+        if(f.damage || f.dash || f.doorGrace || f.finisher || (f.dome && (f.domePos-f.player).length()<=3.5f))return;
         f.health=std::max(0,f.health-damage);
         f.damage=.65f;f.streak=0;cue(Pain);
         if(!f.health){screen=Screen::Fallen;cue(Death);}
@@ -180,7 +191,7 @@ void Game::advanceEnemies(float dt){
     for(auto& e:f.enemies){
         e.age+=dt;decay(e.flash,dt);decay(e.stagger,dt);decay(e.attack,dt);
         if(e.warden && !e.enraged && e.hp<=e.maxHp/2){
-            e.enraged=true;rally=e.pos;summon=true;
+            e.enraged=true;rally=e.pos;summon=true;summoner=e.source?"Root":"Warden";
             f.bursts.push_back({e.pos,e.core(),0,true});
         }
         if(f.doorGrace || e.stagger || !f.health)continue;
@@ -192,11 +203,17 @@ void Game::advanceEnemies(float dt){
             if(!e.windup){
                 if(runner)e.lunge=.32f;
                 else{
-                    if((e.aim-f.player).length()<=e.radius())hurt(brute?28:18);
+                    if(e.areaHit(f.player))hurt(brute?28:18);
+                    if(e.choir)for(float side:{-1.f,1.f})f.bursts.push_back({e.echoCenter(side),.18f,0,true});
                     f.bursts.push_back({e.aim,.18f,0,true});cue(Knock);
+                    if(e.choir || e.source){
+                        Ground away=(e.pos-f.player).unit();
+                        e.pos=inside(f.player+Ground{-away.z,away.x}*7.f);
+                        f.bursts.push_back({e.pos,e.core(),0,true});
+                    }
                     e.stagger=.62f;
                 }
-                e.attack=siren?3.5f:2.f;
+                e.attack=e.choir?1.3f:e.source?1.65f:siren?3.5f:2.f;
             }
             continue;
         }
@@ -211,8 +228,8 @@ void Game::advanceEnemies(float dt){
         Ground delta=f.player-e.pos;
         e.angle=std::atan2(delta.x,delta.z);
         float distance=delta.length();
-        if(!e.attack && distance<(siren?16.f:brute?e.radius()-.6f:runner?6.f:0.f)){
-            e.aim=siren?f.player:brute?e.pos:inside(e.pos+delta.unit()*(distance+2));
+        if(!e.attack && distance<(e.source?35.f:siren?16.f:brute?e.radius()-.6f:runner?6.f:0.f)){
+            e.aim=siren || e.source?f.player:brute?e.pos:inside(e.pos+delta.unit()*(distance+2));
             e.windup=e.warning();cue(Howl);
             continue;
         }
@@ -237,7 +254,7 @@ void Game::advanceEnemies(float dt){
             spawn(rally+Ground{side*4.2f,0},Kind::Runner);
             f.enemies.back().stagger=.42f;
         }
-        cue(Warning);f.say("Warden enraged    /    Runners incoming",2);
+        cue(Warning);f.say(summoner+" enraged    /    Runners incoming",2);
     }
 }
 void Game::patrol(float dt,const Input& in){
@@ -245,10 +262,12 @@ void Game::patrol(float dt,const Input& in){
     auto& f=field;
     // Interact before movement and crowd separation, even during an attack.
     decay(f.doorBuffer,dt);
-    if(in.pressed && (door-f.player).length()<5)f.doorBuffer=.28f;
+    if(in.pressed && !f.endless && f.room==Street && (door-f.player).length()<5)f.doorBuffer=.28f;
     if(f.doorBuffer>0 && f.atDoor()){extract();return;}
+    weather(dt);
+    if(f.finisher>0){decay(f.finisher,dt);dt*=.28f;}
     f.clock+=dt;decay(f.doorGrace,dt);
-    for(auto* t:{&f.shot,&f.hit,&f.damage,&f.pulse,&f.noteTime,&f.step,&f.cooldown,&f.arc,&f.critical})decay(*t,dt);
+    for(auto* t:{&f.shot,&f.hit,&f.damage,&f.pulse,&f.pulseVisual,&f.noteTime,&f.step,&f.cooldown,&f.arc,&f.critical})decay(*t,dt);
     if(f.vent>0){decay(f.vent,dt);if(!f.vent){f.cells=16;cue(Chime);}}
     for(auto& b:f.bursts)b.age+=dt;
     f.bursts.erase(std::remove_if(f.bursts.begin(),f.bursts.end(),[](Burst b){return b.age>.46f;}),f.bursts.end());
@@ -258,11 +277,22 @@ void Game::patrol(float dt,const Input& in){
     f.motion=std::min(1.f,move.length());
     float speed=in.sprint?7.3f:4.45f;
     if(in.dash && !f.cooldown){
-        f.dash=.28f;f.cooldown=2.2f;cue(Rush);
+        f.dash=.28f;f.cooldown=trained(Bastion)?1.3f:2.2f;f.dodges++;cue(Rush);
         f.drift=f.motion>0?move.unit():f.ahead();
     }
     float dashTime=std::min(dt,f.dash);
     f.player=inside(f.player+f.drift*(15*dashTime)+move.unit()*(speed*(dt-dashTime)));
+    // Slide along low cover. Dash through it to open a new route.
+    for(int j=0;j<4;j++)if(f.fixture(j)){
+        auto obj=fixtures[f.room][j];
+        if(!obj.contains(f.player,.24f))continue;
+        if(f.dash){shatter(j);continue;}
+        Ground d=f.player-obj.p;
+        if(obj.w-std::abs(d.x)<obj.d-std::abs(d.z))f.player.x=obj.p.x+std::copysign(obj.w+.24f,d.x);
+        else f.player.z=obj.p.z+std::copysign(obj.d+.24f,d.z);
+    }
+    for(int j=0;j<4;j++)if(!(f.broken[f.room]&(1<<j)) && (f.player-crates[j]).length()<.84f)
+        breakCrate(j);
     // Keep the camera outside the body of a contact, including on transformation.
     auto separate=[&](Ground p,float radius){
         Ground separation=f.player-p;
@@ -271,15 +301,16 @@ void Game::patrol(float dt,const Input& in){
             f.player=inside(p+separation.unit()*radius);
         }
     };
-    if(f.job==Call::Trace)for(int j=0;j<3;j++)
+    if(f.job==Call::Trace && f.mission==Case::Passes && f.room==Street)for(int j=0;j<3;j++)
         if(!(f.scanned&(1<<j)))separate(f.sites[j],.79f);
-    for(const auto& e:f.enemies)separate(e.pos,.67f*e.scale());
+    for(const auto& e:f.enemies)if(e.hp>0)separate(e.pos,.67f*e.scale());
     if(f.motion>.1f){
         f.walk+=speed*dt*2.41f;
         if(!f.step){f.step=1.69f/speed;cue(Step);}
     }
     if(f.doorBuffer>0 && f.atDoor()){extract();return;}
-    if(in.again && f.finished){
+    if(explore(dt,in))return;
+    if(in.again && f.finished && f.room==Street){
         settle();
         if(!defended)assign(Call::Defense);
         else{
@@ -288,7 +319,7 @@ void Game::patrol(float dt,const Input& in){
         }
         cue(Dispatch);
     }
-    if(in.pressed && !f.atKit() && (f.nearest()<0 || (f.sites[f.nearest()]-f.player).length()>=2.6f)){
+    if(in.pressed && !f.endless && f.room==Street && !f.interiorCase() && !f.atKit() && (salvage[0]-f.player).length()>2 && (salvage[1]-f.player).length()>2 && (f.nearest()<0 || (f.sites[f.nearest()]-f.player).length()>=2.6f)){
         f.say("Gate 09    /    Follow the green door marker",1.5f);
     }
     if(in.pressed && f.atKit() && f.health==100)f.say("Health full    /    Cache reserved",1.4f);
@@ -311,17 +342,19 @@ void Game::patrol(float dt,const Input& in){
                 }
             }else{f.say("Cleared    /    #"+line[id].code,1.8f);cue(Safe);}
         }
-    }else{f.scanning=-1;f.progress=0;}
+    }else if(!f.interiorCase()){f.scanning=-1;f.progress=0;}
 
+    equipment(dt,in);
     if(in.vent && !f.vent && f.cells<16){f.vent=1.15f;cue(Sweep);}
-    if(in.chain && f.scanning<0)chain();
-    if(in.fire && !in.chain && !f.shot && !f.vent && f.scanning<0){
-        f.shot=.155f;cue(Zap);
+    if(in.chain && f.scanning<0 && !in.finish && in.item<0)chain();
+    if(in.fire && in.item<0 && !in.finish && !in.chain && !f.shot && !f.vent && f.scanning<0){
+        f.shot=f.focus?.085f:.155f;cue(Zap);
         if(--f.cells==0){f.vent=1.15f;cue(Sweep);}
         int target=-1;
         float range=49,hitY=0;
         for(int i=0;i<int(f.enemies.size());i++){
             const auto& e=f.enemies[i];
+            if(e.hp<=0)continue;
             Ground delta=e.pos-f.player;
             float along=delta.dot(f.ahead()),offset=std::abs(delta.dot(f.right()));
             float y=f.eye()+std::tan(f.pitch)*along;
@@ -331,6 +364,31 @@ void Game::patrol(float dt,const Input& in){
                 target=i;range=along;hitY=y;
             }
         }
+        for(int j=0;j<4;j++){
+            if(f.broken[f.room]&(1<<j))continue;
+            Ground d=crates[j]-f.player;
+            float along=d.dot(f.ahead()),y=f.eye()+std::tan(f.pitch)*along;
+            if(along>0 && along<range && y>0 && y<1 && std::abs(d.dot(f.right()))<.58f){
+                range=along;target=-2-j;
+            }
+        }
+        for(int j=0;j<4;j++)if(f.fixture(j)){
+            auto obj=fixtures[f.room][j];
+            // Clip the UV ray against all three slabs of the fixture.
+            float nearHit=0,farHit=range;
+            auto slab=[&](float d,float speed,float half){
+                if(std::abs(speed)<.0001f)return std::abs(d)<half;
+                float a=(d-half)/speed,b=(d+half)/speed;
+                nearHit=std::max(nearHit,std::min(a,b));farHit=std::min(farHit,std::max(a,b));
+                return nearHit<farHit;
+            };
+            if(slab(obj.p.x-f.player.x,f.ahead().x,obj.w) && slab(obj.p.z-f.player.z,f.ahead().z,obj.d)
+               && slab(obj.height*.5f-f.eye(),std::tan(f.pitch),obj.height*.5f)){
+                range=nearHit;target=-6-j;
+            }
+        }
+        if(target<=-6)shatter(-6-target);
+        else if(target<=-2)breakCrate(-2-target);
         f.impact=f.player+f.ahead()*range;f.impactY=f.eye()+std::tan(f.pitch)*range;
         if(target>=0){
             const auto& e=f.enemies[target];
@@ -340,11 +398,11 @@ void Game::patrol(float dt,const Input& in){
                       std::abs((e.pos-f.player).dot(f.right()))<.24f*e.scale()+range*.007f;
             if(core){cue(Core);f.critical=.22f;}
             f.charge=std::min(100,f.charge+(core?20:10));
-            strike(target,core?2:1,hitY);
+            strike(target,(core?2:1)+(f.focus && trained(Prism)),hitY);
         }
     }
     if(in.burst && !f.pulse){
-        f.pulse=7;f.pulseCenter=f.player;cue(PulseWave);
+        f.pulse=7;f.pulseVisual=.56f;f.pulseCenter=f.player;cue(PulseWave);
         for(int i=0;i<int(f.enemies.size());i++){
             auto& e=f.enemies[i];
             Ground delta=e.pos-f.player;
@@ -354,10 +412,37 @@ void Game::patrol(float dt,const Input& in){
             }
         }
     }
+    if(!f.enemies.empty()){
+        if((f.player-f.stillPos).length()>2){f.stillPos=f.player;f.still=0;}
+        f.still+=dt;
+        if(!f.ambushed && (save.night>=4 || f.endless) && (f.still>5 || f.dodges>=4)){
+            Ground p=inside(f.player-f.ahead()*5.f+f.right()*4.f);
+            spawn(p,f.dodges>=4?Kind::Siren:Kind::Runner);
+            f.enemies.back().stagger=.85f;f.ambushed=true;f.dodges=0;
+            f.say("Flank movement    /    Check radar");cue(Footfall);
+        }
+        if(owns(Floodlights) && f.room==Street)for(int i=0;i<int(f.enemies.size());i++){
+            auto& e=f.enemies[i];
+            if(e.hp>0 && (e.pos-door).length()<5 && int(e.age+dt)>int(e.age))strike(i,2,e.core());
+        }
+    }
     f.enemies.erase(std::remove_if(f.enemies.begin(),f.enemies.end(),[](const Enemy& e){return e.hp<=0;}),f.enemies.end());
     advanceEnemies(dt);decay(f.dash,dt);
+    for(int j=0;j<4;j++)if(f.fixture(j)){
+        auto obj=fixtures[f.room][j];
+        for(auto& e:f.enemies)if(e.kind!=Kind::Siren && obj.contains(e.pos,.21f)){shatter(j);e.stagger=.47f;}
+        if(f.onSite() && f.escort && obj.contains(f.survivor,.13f))shatter(j);
+    }
     if(!f.health)return;
-    if(f.finished || !f.enemies.empty())return;
+    if(f.finished || !f.enemies.empty() || f.interiorCase())return;
+    if(f.endless && f.wave==f.rounds){
+        f.wavesCleared=f.wave;f.rounds++;
+        if(f.wave>=5)awards|=Veteran;
+        if(f.wave%3==0){
+            for(int& n:f.pack)n=std::min(5,n+1);
+            f.broken[Street]=0;
+        }
+    }
     if(f.wave<f.rounds){
         if(!f.delay){f.delay=2.8f;f.say("Street clear    /    Next wave in 3",2.4f);cue(Bell);}
         decay(f.delay,dt);if(!f.delay)nextWave();

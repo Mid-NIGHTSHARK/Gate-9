@@ -1,6 +1,6 @@
 # Gate 9
 
-One night guard, eighteen travelers and three nights on the quarantine line. Screen travelers at the tunnel checkpoint, step outside to fight mimic waves and answer infection calls from the city.
+One night guard, 46 inspection files and seven nights on the quarantine line. Screen travelers at the tunnel checkpoint, step outside to fight mimic waves and answer infection calls from the city.
 
 **Press E to step outside.** Press F there to start the defense early, or check the first traveler and wait for the perimeter call. At the green Gate 09 door, tap E to return at any time.
 
@@ -22,7 +22,7 @@ Open **Gate 9.app** in the project folder. Select **New shift** or press Enter. 
 
 ## Controls
 
-Click the instruments or their labels at the desk. Press **H** to switch between the booth and street control guides.
+Click the instruments or their labels at the desk. Press **H** for controls. **Tab** pauses the shift and opens your case log, inventory and city status. On the title screen, Tab shows your service record and permanent bonuses.
 
 | Control | Action |
 | --- | --- |
@@ -43,9 +43,11 @@ Click the instruments or their labels at the desk. Press **H** to switch between
 
 **The green door always lets you back in.** Tap E near the entrance, even mid-wave or during a trace. A green marker points back to the booth. The street pauses while you work the desk, and the file timer pauses outside. Your health, UV charge, enemies and completed scans stay with the current shift. Leaving the game still resets to the start of the night.
 
-**Protect the crossing.** The rear camera shows the street while the permit is lowered. After the first file closes, dispatch calls in a swarm. A false approval on the first file adds a runner to each remaining defense wave. Clear two waves on nights one and two, then three on night three.
+**Protect the crossing.** The rear camera shows the street while the permit is lowered. After the first file closes, dispatch calls in a swarm. A false approval on the first file adds a runner to each remaining defense wave. Defend against three waves on nights 3, 5 and 7, and two waves on the other nights.
 
-**Follow the paperwork.** After file three and the defense, dispatch asks you to trace the first three passes. Look for their numbers on the amber markers. People you admitted can reappear on the street. A denied pass leads to a local contact. If you let a mimic through, track the infected identity. Otherwise, one of the passes has been copied. Hold E near each contact, scan all three and contain the outbreak. The dual scanner upgrade speeds up these scans. Finishing the trace can flag a suspicious pass still in the desk queue.
+**Answer dispatch.** The second call starts after three files and a successful defense. Your first case is a duplicate pass. Hold E to scan the three numbered contacts and contain the outbreak. On later nights the city may send you to evacuate a resident, find a missing traveler or restore power. Check the amber marker and hold E at each objective. Follow the bag to its owner on a missing-person call. Bring survivors back to the green exit, wait for them to catch up and press E. Finish the seventh case beneath the city.
+
+**Explore between calls.** The street connects four playable areas through glowing doors. Walk up and press E. Facing away from the booth you will find the hospital and underground line on the left, apartments and abandoned shops on the right. Street waves and outdoor pass traces temporarily close those doors. Inside, the green exit leads back out, even during combat. Re-enter to resume a suspended fight. Blue radar dots are supply cases. Two hidden rooms hold recordings about the origin of the infection.
 
 You can finish more files before responding to a call. Both calls and the remaining inspections must be complete before payroll. A shutter emergency takes priority over leaving the booth.
 
@@ -59,12 +61,18 @@ You can finish more files before responding to a call. Both calls and the remain
 | R | Recharge the 16-shot cell early. An empty cell recharges automatically. |
 | Q | Interrupt nearby attacks and push mimics away. Seven-second cooldown. |
 | E | Hold near a resident to scan. Tap near the green medical cache to heal or at the booth door to return at any time. |
+| 1 / 2 / 3 | Use a med pack, set off a fictional Nova burst ahead of you, or place a protective Aegis dome. Stand inside its green ring. |
+| X | Spend 50 arc for five seconds of Overdrive after training. |
+| V | Finish a weakened mimic at close range for 35 arc. Face the enemy and watch for the prompt. |
+| Tab | Pause to check evidence, supplies and city infection. |
 | F | Start the defense early or request two optional waves after clearance. |
 | H / Esc | Read the street guide or pause. Both release the mouse. |
 
-**Build an arc.** Start each night at 50%. Each correct stamp adds 50 percentage points, and each UV hit adds 10, or 20 for a core hit. Watch the charge on the rear camera or the scanner lights. Lightning jumps between up to five targets within 6.5 meters of one another. The first target takes four damage, the second takes three and the rest take two. Facing an empty street preserves the charge.
+**Scavenge.** Press E near a blue case. Each case works once per shift. Carry up to five of each supply. Unused items carry into the next night. Shatter orange capacitors to damage nearby mimics and gain arc charge. Dash through breakable furniture to open a path. A mimic can smash through it too.
 
-**Read the attack.** Pink runners mark their path before lunging. Step sideways. Brutes slam the area around them. Violet sirens mark the spot where you were standing. Move out of the circle or time your dash to the warning bar. The Warden arrives in the third wave on night three. At half health it speeds up and calls two runners. Save a flash for the reinforcements.
+**Build an arc.** Start at 50% before service bonuses. Each correct stamp adds 50 percentage points, and each UV hit adds 10, or 20 for a core hit. Watch the charge on the rear camera or the scanner lights. Lightning jumps between up to five targets within 6.5 meters of one another. The first target takes four damage, the second takes three and the rest take two. Facing an empty street preserves the charge.
+
+**Read the attack.** Pink runners mark their path before lunging. Step sideways. Brutes slam the area around them. Violet sirens mark the spot where you were standing. Move out of the circle or time your dash to the warning bar. The Warden arrives in the third wave on night three. At half health it speeds up and calls two runners. Save a flash for the reinforcements. The Choir on night five marks three strike zones and relocates after each cast. The Root on night seven tracks your position until its attack locks in. Watch for flanking mimics if you keep standing still or rely heavily on dashing.
 
 The medical cache works once per night. A correct stamp restores 8 health, and five consecutive takedowns without getting hit restore 15. Each required mission pays $8 and restores 25 health when you return or start extra waves. Optional waves count toward the shift tally without paying another bonus. At zero health you can retry the night.
 
@@ -81,13 +89,19 @@ Approve only if every check passes. A single fault is enough to deny entry. The 
 
 ## Staying alive
 
-An admitted mimic can cut the power and return after it leaves. Other lanes become unsafe on nights two and three. When the lights go out, press **Space** once to close the shutter. Leave it shut until **ALL CLEAR**, then press Space again. Closing it during routine inspections disables the instruments while the inspection clock keeps running.
+An admitted mimic can cut the power and return after it leaves. Other lanes become unsafe from night two. Routine grid failures pause inspections and recover automatically. When the breach warning tells you to close the shutter, press **Space** once to close the shutter. Leave it shut until **ALL CLEAR**, then press Space again. Closing it during routine inspections disables the instruments while the inspection clock keeps running.
 
-Night one gives 55 seconds per file, night two gives 44 and night three gives 36. A correct stamp earns $16. A wrong denial or timeout costs $24. Admitting a human with a violation costs $30 and admitting a mimic costs $35. A negative balance at the end of any night means dismissal.
+Night one gives 55 seconds per file, night two gives 44 and nights three through seven give 36. A correct stamp earns $16. A wrong denial or timeout costs $24. Admitting a human with a violation costs $30 and admitting a mimic costs $35. A negative balance at the end of any night means dismissal.
 
-Click an item's price in Requisitions between nights. The CCTV link provides an early live view, the dual scanner runs UV and thermal together, the deadbolt prevents one missed breach per shift and the trip alarm adds three seconds to the response window. Purchases persist for the rest of the run. Survive all three audits to see daylight. A flawless run earns a separate ending.
+## Campaign and survival
 
-**Continue** restarts the current night with the same queue, opening balance and equipment. The game saves when you begin a night, reach the shop and buy gear. A new shift replaces the previous checkpoint. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
+- Correct inspections reduce city infection. Bad approvals, unnecessary denials and missed inspections increase it. Infection spreads overnight and affects encounter size and dispatch. Travelers remember the last stamp on their file. A copy can wear the face of someone you admitted, so always check the readings.
+- Spend cash at **Headquarters** on CCTV, scanners, deadbolts, alarms, a defensive UV perimeter or backup power. Choose **Training** to spend one point per completed shift. Learn tier I before tier II in each branch. Overdrive leads to Prism, Bastion field to Quickstep, and Scavenger to Trauma care.
+- Survive seven nights and recover each case report. City infection, errors and the two secret tapes determine the ending. Losing your balance, your booth or all your health ends the shift early.
+- **Endless survival** starts directly in the street with all training. It alternates bosses every fourth wave and resupplies you every third. Use Esc to return to the title. This mode preserves the campaign checkpoint.
+- The six service awards grant permanent bonuses for a perfect shift, a rescue, a secret tape, defeating a boss, finishing the campaign and surviving five endless waves. The game stores them and your best wave in a separate `shift.txt.profile` file.
+
+**Continue** restarts the current night with the same queue, opening balance, equipment and city history. Older three-night checkpoints are accepted. The game saves when you begin a night, reach the shop and buy gear or training. A new shift replaces the previous checkpoint. Save locations are `%LOCALAPPDATA%\Gate 9\shift.txt` on Windows, `$XDG_DATA_HOME/gate9/shift.txt` (normally `~/.local/share/gate9/shift.txt`) on Linux and `~/Library/Application Support/Gate 9/shift.txt` on macOS.
 
 ## Build from source
 
@@ -178,7 +192,7 @@ make test         # headless C++ rules tests
 ./build/gate9 --smoke
 ```
 
-The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls, checks that a single E press cannot reopen the door, and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded campaigns with 600 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
+The smoke test opens a muted window, writes representative PNGs and a test checkpoint under `build/`, exercises the projected controls, checks that a single E press cannot reopen the door, and plays a scripted campaign. It does not access your real save. The headless tests run 100 seeded seven-night campaigns with 1,400 field missions plus breach, timeout, equipment, patrol loss, extra wave and payroll cases.
 
 The Makefile uses the installed static Raylib library on macOS. Fonts use local system faces with a built-in Raylib fallback. Geometry, materials, lens effects, noise, signage, audio samples and the application icon are generated in code. The app includes Raylib's license in its Resources folder.
 
@@ -187,6 +201,7 @@ The Makefile uses the installed static Raylib library on macOS. Fonts use local 
 - `src/game.*` holds the seeded queue, economy, upgrades, attack state and verdicts.
 - `src/field.cpp` and `src/field.hpp` manage dispatch, movement, wave encounters, contact scans and return to the booth. `src/city.cpp` draws the street and the UV blaster.
 - `src/scene.cpp`, `src/draw.hpp` and `src/shaders.hpp` build and illuminate the 3D scene.
+- `src/campaign.cpp` manages city cases, weather, supplies, training and endings. `src/interiors.cpp` builds the six additional spaces.
 - `src/app.hpp`, `src/main.cpp` and `src/ui.cpp` handle the window, input, evidence, screens and saves.
 - `src/audio.hpp` synthesizes the soundscape and event cues.
 - `tests/rules.cpp` checks gameplay independent of graphics. `tools/icon.cpp` generates the application icon.

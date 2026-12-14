@@ -14,7 +14,7 @@ struct Audio {
         InitAudioDevice();enabled=IsAudioDeviceReady();
         if(!enabled)return;
         constexpr unsigned sr=24000;
-        constexpr float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,.19f,.41f,.9f,1.72f,.45f,.38f,.82f,.74f,.18f,12.f};
+        constexpr float lengths[]={.105f,.36f,1.25f,1.38f,.48f,.81f,1.89f,.83f,1.24f,.42f,2.41f,1.81f,1.6f,.14f,.19f,.41f,.9f,1.72f,.45f,.38f,.82f,.74f,.18f,1.83f,.57f,3.1f,12.f};
         static_assert(sizeof(lengths)/sizeof(*lengths)==CueCount+1);
         std::mt19937 random(9);
         for(int k=0;k<=CueCount;k++){
@@ -58,6 +58,9 @@ struct Audio {
                     case Thunder:x=(.5f*noise+2.4f*lo)*(.66f+.34f*tone(27))*fade(6)+.55f*sine(96*t-47*t*t)*fade(4);break;
                     case Howl:x=(.5f*lo+.16f*sine(163*t+183*t*t)+.12f*sine(177*t+180*t*t))*sinf(PI*t/.74f);break;
                     case Core:x=(.24f*tone(1130)+.16f*tone(1695))*fade(21);break;
+                    case Phone:x=.15f*(tone(447)+tone(487))*(tone(1.4f)>.16f?1:.014f);break;
+                    case Footfall:x=(.24f*tone(49)+2.f*lo+.18f*noise)*fade(9);break;
+                    case Storm:x=(4.4f*air+.55f*lo+.17f*noise*fade(6)+.14f*tone(39))*fade(1.3f);break;
                     case CueCount:x=.067f*tone(49)+.023f*tone(98)+.018f*tone(99)+.41f*air+.104f*lo+.005f*noise+
                         (.026f*tone(73.5f)+.032f*tone(74))*(.5f+.5f*tone(.25f));break;
                 }
@@ -76,6 +79,17 @@ struct Audio {
             for(Cue c:g.sounds){
                 if(c==Step)SetSoundVolume(sounds[c],g.deployed?.42f:g.phase==Phase::Walk?.21f+.17f*g.age:.54f);
                 if(c==Speech)SetSoundPitch(sounds[c],.92f+.025f*(g.person().style%8));
+                if(c==Footfall)SetSoundPan(sounds[c],g.echo>1.5f?.12f:.88f);
+                if(c==Howl || c==Pain || c==Shatter || c==Knock){
+                    const auto& f=g.field;
+                    Ground d=f.ahead()*30;
+                    if(g.deployed){
+                        for(auto& e:f.enemies)if((c!=Howl || e.windup) && (e.pos-f.player).length()<d.length())d=e.pos-f.player;
+                        if(c==Shatter && !f.bursts.empty())d=f.bursts.back().pos-f.player;
+                    }
+                    SetSoundPan(sounds[c],.5f-.47f*d.unit().dot(f.right()));
+                    SetSoundVolume(sounds[c],g.deployed?1.f/(1+.055f*d.length()):1.f);
+                }
                 PlaySound(sounds[c]);
             }
         }
