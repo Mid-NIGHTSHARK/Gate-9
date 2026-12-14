@@ -32,7 +32,7 @@ inline Input pilot(const Field& f){
         i.pressed=f.atDoor();i.forward=i.pressed?0:1;
     }
     Ground dir=goal-f.player;
-    if(i.forward>0)for(int j=0;j<4;j++)
+    if(i.forward>0)for(int j=0;j<fixtureCount;j++)
         if(f.fixture(j) && fixtures[f.room][j].contains(f.player+dir.unit()*.52f,.25f))i.dash=true;
     i.lookX=std::atan2(dir.x,-dir.z)-f.yaw;
     i.lookY=std::atan2(height-f.eye(),dir.length())-f.pitch;

@@ -55,16 +55,18 @@ void Scene::load(Fonts& f){
     frame=LoadRenderTexture(1600,900);feed=LoadRenderTexture(384,216);plate=LoadRenderTexture(512,512);
     SetTextureFilter(frame.texture,TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(plate.texture,TEXTURE_FILTER_BILINEAR);
-    signs=LoadRenderTexture(1024,2048);
+    signs=LoadRenderTexture(1024,4096);
     SetTextureFilter(signs.texture,TEXTURE_FILTER_BILINEAR);
     BeginTextureMode(signs);
     ClearBackground(rgb(0x101b23));
     const char* names[]={"SOUTH MARKET","TRAM DEPOT","WARD 12","GATE  09   /   ENTRY","NIGHT PHARMACY","HOTEL  LUNA","QUARANTINE","EVACUATION  >>",
-       "SAINT ORA  /  HOSPITAL","APARTMENTS  /  C","UNDERGROUND  09","MARKET  /  CLOSED","RECORDS  /  B2","COLD STORE","EXIT   /   09","LAST BUS  /  00:09"};
-    for(int i=0;i<16;i++){
-        C color=rgb(i==6 || i==5?0xff5839:i==4 || i==7?0x48ffde:0xffbe54);
+       "SAINT ORA  /  HOSPITAL","APARTMENTS  /  C","UNDERGROUND  09","MARKET  /  CLOSED","RECORDS  /  B2","COLD STORE","EXIT   /   09","LAST BUS  /  00:09",
+        "EMERGENCY","ISOLATION   >","NURSE STATION","<   WARD  12","BLOCK  C","LIFT OUT OF ORDER","NORTH LINE","PLATFORM   2",
+        "LAST TRAIN  23:10","FRESH PRODUCE","DAIRY","CHECKOUT   03","CENTRAL RECORDS","FILES   A - F","COLD STORAGE","STAND CLEAR"};
+    for(int i=0;i<32;i++){
+        C color=i==16 || i==21 || i==31?rgb(0xff5738):i>=17?rgb(0xffedbf):rgb(i==6 || i==5?0xff5839:i==4 || i==7?0x48ffde:0xffbe54);
         float size=std::min(133.f,133*946/f.width(f.display,names[i],133,4));
-        f.text(f.display,names[i],512,128*i+15+(133-size)*.39f,size,color,4,.5f);
+        f.text(f.display,names[i],512,128*i-2+(133-size)*.5f,size,color,4,.5f);
         DrawRectangle(23,128*i+4,978,3,color);
         DrawRectangle(23,128*i+120,978,3,color);
     }
@@ -660,6 +662,7 @@ void Scene::draw(const Game& g,float clock,Camera camera,bool menu,bool cctv,int
         else if(!cctv)booth(g);
         if(visible && (menu || cctv || g.shutter<.999f))human(visitor,style,stride,turn,monster);
     }
+    if(passage>0)airlock(g);
     rlEnd();rlDrawRenderBatchActive();
     BeginBlendMode(BLEND_ADDITIVE);rlDisableDepthMask();
     V right=Vector3Normalize(Vector3CrossProduct(cam.target-cam.position,Y));
@@ -674,5 +677,61 @@ void Scene::composite(R dest,float glitch,int player){
     BeginShaderMode(post);
     DrawTexturePro(texture,{0,0,float(texture.width),-900},dest,{},0,WHITE);
     EndShaderMode();
+}
+}
+
+namespace gate {
+// The same interlock sits just inside each entrance. Local +Z faces the guard.
+void Scene::airlock(const Game& g){
+    float u=1-passage,open=ease((u-.275f)/.45f);
+    float press=ease(u/.23f)*(1-ease((u-.25f)/.17f));
+    float depth=.99f-.125f*press-1.64f*ease((u-.38f)/.62f);
+    if(depth<-.12f)return;
+    V forward=Vector3Normalize(cam.target-cam.position);
+    V center=cam.position+Vector3Normalize(v(forward.x,0,forward.z))*depth;
+    rlPushMatrix();rlTranslatef(center.x,center.y,center.z);
+    rlRotatef(atan2f(-forward.x,-forward.z)*RAD2DEG,0,1,0);
+    C panel=rgb(g.deployed?0x445452:0x375c56),lip=rgb(0x21272a);
+    C signal=glow(u<.215f?0xff7134:0x8bf7b2);
+    for(float side:{-1.f,1.f}){
+        rlPushMatrix();rlTranslatef(side*(.02f+open*1.65f),0,0);
+        box({side*1.32f,-.18f,0},2.68f,3.8f,.12f,panel);
+        box({side*.055f,-.18f,.072f},.104f,3.7f,.055f,lip);
+        box({side*.09f,.07f,.103f},.012f,1.48f,.021f,signal);
+        box({side*.78f,.32f,.071f},1.08f,.38f,.047f,lip);
+        box({side*.78f,.32f,.099f},1.01f,.31f,.011f,rgb(0x172f38));
+        for(int k=0;k<8;k++)box({side*(.31f+.13f*k),.32f,.123f},.018f,.36f,.022f,metal);
+        for(int k=0;k<7;k++){
+            V a={side*.17f,.95f-.36f*k,.061f};
+            tube(a,a+Z*.025f,.017f,metal,-1,6);
+        }
+        box({side*.91f,-.24f,.084f},1.22f,.12f,.055f,lip);
+        for(int i=0;i<9;i++){
+            V p={side*(.37f+.135f*i),-.291f,.115f};
+            beam(p,p+v(side*.053f,.102f,0),.056f,.007f,yellow);
+        }
+        if(side<0)label({-.49f,-.025f,.086f},.246f,.246f);
+        else{
+            box({.266f,-.033f,.12f},.177f,.252f,.084f,black);
+            box({.266f,.046f,.166f},.123f,.021f,.021f,signal);
+            tube({.266f,-.062f,.158f},{.266f,-.062f,.204f-.033f*press},.051f,signal);
+        }
+        rlPopMatrix();
+    }
+    if(u<.43f){
+        V palm={.294f+.16f*(1-press),-.118f-.64f*(1-press),.256f+.18f*(1-press)};
+        V wrist=palm+v(.052f,-.123f,.103f);
+        tube(wrist+v(.125f,-.24f,.19f),wrist,.118f,rgb(0x425d56),.081f);
+        tube(wrist,palm,.084f,black,.064f);
+        oval(palm,{.086f,.116f,.065f},rubber);
+        for(int j=0;j<4;j++){
+            V knuckle=palm+v(-.046f+.036f*j,.068f,0);
+            V bend=knuckle+v(-.008f,.068f-.011f*j,-.022f);
+            tube(knuckle,bend,.022f,rubber,.018f);
+            tube(bend,bend+v(.005f,-.003f-j*.011f,-.052f),.02f,black,.016f);
+        }
+        tube(palm-X*.049f,palm+v(-.092f,.053f,-.052f),.034f,rubber,.023f);
+    }
+    rlPopMatrix();
 }
 }

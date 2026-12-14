@@ -88,13 +88,13 @@ void App::begin(Save s,bool write){
     walking=briefing=false;
     chapterStart=s;
     if(write)store(s);
-    g.begin(s,medals);g.setDuo(twoPlayers);notebook=training=false;paused=manual=doorClick=false;crossing=0;zoom=yaw=pitch=tween=entry=0;
+    g.begin(s,medals);g.setDuo(twoPlayers);notebook=training=false;paused=manual=doorClick=false;crossing=rise=0;zoom=yaw=pitch=tween=entry=0;
 }
 void App::endless(){
     g.survival(uint32_t(GetRandomValue(1,2147483646)),medals);
     g.setDuo(twoPlayers);walking=briefing=false;
     paused=manual=notebook=doorClick=false;
-    crossing=.24f;cam={};
+    crossing=rise=0;cam={};
 }
 void App::close(){
     if(captured)EnableCursor();
@@ -144,8 +144,18 @@ void App::update(const Input* scripted){
     const bool interact=scripted?scripted->pressed:IsKeyPressed(KEY_E);
     bool leave=interact || doorClick;
     doorClick=false;
-    if(!briefing && !paused && !manual && !notebook){
-        clock+=dt;entry+=dt;crossing=std::max(0.f,crossing-dt);
+    const bool running=!briefing && !paused && !manual && !notebook;
+    const bool inDoor=crossing>0;
+    if(running){
+        clock+=dt;entry+=dt;
+        if(crossing>0){
+            float before=crossing;
+            crossing=std::max(0.f,crossing-dt);
+            for(float mark:{.61f,.29f})if(before>=mark && crossing<mark)g.cue(Step);
+        }
+        rise=std::max(0.f,rise-dt);
+    }
+    if(running && !inDoor){
         if(duty && wasOutside && (!test || scripted)){
             Input i;
             i.forward=int(IsKeyDown(KEY_W))-int(IsKeyDown(KEY_S));
@@ -166,7 +176,7 @@ void App::update(const Input* scripted){
             float wheel=GetMouseWheelMove();
             i.cycle=IsKeyPressed(KEY_G) || wheel<0?1:wheel>0?-1:0;
             g.patrol(dt,scripted?*scripted:i,g.field.duo?partnerInput():Input{});
-            if(before!=g.field.room)crossing=.24f;
+            if(before!=g.field.room)crossing=test?0:doorTime;
             click=false;
         }else if(duty && !wasOutside && (walking || IsKeyPressed(KEY_B) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_S)) && !g.danger()){
             walkCabin(interact);
@@ -197,7 +207,7 @@ void App::update(const Input* scripted){
     if(wasOutside!=g.deployed){
         walking=false;
         syncCursor();
-        click=false;entry=0;zoom=yaw=pitch=0;cam={};crossing=.24f;
+        click=false;entry=0;zoom=yaw=pitch=0;cam={};rise=0;crossing=test?0:doorTime;
     }
     if(g.deployed && (duty || g.screen==Screen::Fallen)){
         cam=fieldCamera(g.field);
@@ -213,19 +223,32 @@ void App::update(const Input* scripted){
         float p=pitch-.213f+wobble*sinf(clock*68);
         V dir={sinf(yaw)*cosf(p),sinf(p),-cosf(yaw)*cosf(p)};
         float k=1-expf(-dt*14);
-        if(cam.position.z>3 || cam.fovy<=0 || test)k=1;
+        if(cam.position.z>3 || cam.fovy<=0 || test || rise>0)k=1;
         V aim=Vector3Lerp(cam.target-cam.position,dir,k);
         cam={eye,eye+aim,Y,mix(cam.fovy,56-zoom,k),CAMERA_PERSPECTIVE};
+    }
+    if(rise>0 && duty && !g.deployed && seatFrom.fovy>0){
+        float u=ease(1-rise/.42f);
+        V start=Vector3Normalize(seatFrom.target-seatFrom.position);
+        V end=Vector3Normalize(cam.target-cam.position);
+        float from=atan2f(start.x,-start.z);
+        float heading=from+u*remainderf(atan2f(end.x,-end.z)-from,2*PI);
+        float tilt=mix(asinf(std::clamp(start.y,-1.f,1.f)),asinf(std::clamp(end.y,-1.f,1.f)),u);
+        V aim=v(sinf(heading)*cosf(tilt),sinf(tilt),-cosf(heading)*cosf(tilt));
+        cam.position=Vector3Lerp(seatFrom.position,cam.position,u)+Y*(.05f*sinf(u*PI));
+        cam.target=cam.position+aim;cam.fovy=mix(seatFrom.fovy,cam.fovy,u);
     }
 }
 void App::render(){
     bool outside=g.screen!=Screen::Duty && g.screen!=Screen::Eaten && g.screen!=Screen::Fallen;
     if(g.screen==Screen::Duty && !g.deployed && tween>0)scene.photograph(g.person().style);
     bool split=g.deployed && g.field.duo && g.screen==Screen::Duty;
+    scene.passage=g.screen==Screen::Duty?crossing/doorTime:0;
     if(split){
-        scene.draw(g,clock,cam,false,false,0);
-        scene.draw(g,clock,fieldCamera(g.field.partner),false,false,1);
-    }else scene.draw(g,clock,cam,outside);
+        scene.draw(g,clock,arrival(cam),false,false,0);
+        scene.draw(g,clock,arrival(fieldCamera(g.field.partner)),false,false,1);
+    }else scene.draw(g,clock,arrival(cam),outside);
+    scene.passage=0;
     if(!outside && g.warning())scene.draw(g,clock,Camera{{1.55f,3.2f,0},{0,1,-4},Y,55,CAMERA_PERSPECTIVE},false,true);
     else if(!outside && !g.deployed && g.splitFeed()){
         scene.draw(g,clock,Camera{{.49f,1.88f,.16f},{0,1.52f,-1.25f},Y,33,CAMERA_PERSPECTIVE},false,true);
@@ -247,6 +270,7 @@ void App::render(){
     else switch(g.screen){
         case Screen::Title:title();break;
         case Screen::Duty:
+            if(crossing>0 || rise>0)break;
             if(split){splitHud(0);splitHud(1);rect(798,0,4,900,ink);}
             else if(g.deployed)fieldHud();
             else if(walking)cabinHud();
@@ -254,11 +278,6 @@ void App::render(){
             break;
         case Screen::Shop:shop();break;
         default:ending();break;
-    }
-    if(crossing>0 && !test && !paused && !manual){
-        float extent=800*ease(crossing/.24f);
-        rect(0,0,extent,900,ink);rect(1600-extent,0,extent,900,ink);
-        rect(extent-4,0,4,900,amber);rect(1600-extent,0,4,900,amber);
     }
     if(saveError)mono("Checkpoint unavailable on disk",800,872,18,coral,.5);
     EndTextureMode();
@@ -331,6 +350,13 @@ int main(int argc,char** argv){
         app.g.patrol(2.1f,{});
         for(int i=0;i<42;i++)app.g.patrol(.03f,{});
         shot("crossing");
+        float frozenAt=app.g.field.clock;
+        app.crossing=.83f;shot("lock");doorPress();
+        if(!app.g.deployed || app.g.field.clock!=frozenAt)return 27;
+        app.crossing=.58f;shot("threshold");app.crossing=0;
+        verifyReturn();
+        app.crossing=.58f;shot("return");doorPress();
+        if(app.g.deployed)return 28;
         app.begin({42});app.briefing=true;shot("chapter");
         app.freePlay();app.yaw=PI;app.cabin={0,1.78f};shot("cabin");
         app.cabin={0,4.04f};doorPress();
@@ -343,6 +369,10 @@ int main(int argc,char** argv){
         app.g.field.pitch=-.13f;shot("infected");
         app.join();app.g.field.partner.device=Emitter::Flare;
         app.g.field.partner.yaw=-.39f;shot("duo");
+        Input attack;attack.fire=true;
+        app.g.patrol(.03f,attack,attack);
+        for(int k=0;k<4;k++)app.g.patrol(.03f,{});
+        shot("volley");
         app.join();verifyReturn();app.restore();
         if(!app.checkpoint || app.checkpoint->seed!=42 || app.checkpoint->night!=1)return 26;
         app.begin({77});doorPress();verifyReturn();
@@ -398,10 +428,13 @@ int main(int argc,char** argv){
         app.begin({77});
         app.g.index=3;app.g.defended=true;app.g.deploy();
         app.g.field.mission=Case::Rescue;app.g.field.destination=Hospital;
-        app.g.field.sites[0]={0,-15};
+        app.g.field.sites[0]=caseSites[Hospital][3];
         const char* shots[]={"street","hospital","flats","metro","shops","archive","vault"};
         for(int i=Hospital;i<Places;i++){
             app.g.travel(Place(i));app.g.field.player={0,.15f};app.g.field.yaw=0;app.g.field.noteTime=0;
+            if(i<=Shops){
+                app.g.field.destination=Place(i);app.g.field.sites[0]=caseSites[i][3];
+            }else app.g.field.finished=true;
             shot(shots[i]);
         }
         app.notebook=true;shot("journal");app.notebook=false;
@@ -410,6 +443,11 @@ int main(int argc,char** argv){
         app.g.nextWave();
         for(int i=0;i<72;i++)app.g.patrol(.03f,{});
         shot("choir");
+        app.g.field.enemies.clear();
+        app.g.field.nestDue=true;
+        app.g.patrol(.02f,{});
+        app.g.field.yaw=.74f;
+        shot("nest");
         app.begin({33,7});app.g.index=3;app.g.defended=true;app.g.deploy();app.g.travel(Metro);
         app.g.field.player={0,-12};app.g.field.stage=2;
         app.g.spawn({0,-19},Kind::Brute);

@@ -236,11 +236,11 @@ void barricade(V center,float w){
 }
 void Scene::streetSign(V center,V axis,float width,int row){
     V a=axis*(width*.5f),b=Y*(width*.0625f);
-    float low=1-(row+1)*.0625f;
+    float low=1-(row+1)*.03125f;
     rlEnd();rlSetTexture(signs.texture.id);rlBegin(RL_QUADS);
     rlColor4ub(255,255,255,249);
     vertex(center-a-b,0,low);vertex(center+a-b,1,low);
-    vertex(center+a+b,1,low+.0625f);vertex(center-a+b,0,low+.0625f);
+    vertex(center+a+b,1,low+.03125f);vertex(center-a+b,0,low+.03125f);
     rlEnd();rlSetTexture(noiseTex.id);rlBegin(RL_QUADS);
 }
 void Scene::city(const Game& g){
@@ -479,13 +479,13 @@ void Scene::city(const Game& g){
     }
     }
     for(int i=0;i<2;i++)if(!(f.looted[f.room]&(1<<i))){
-        V p=atHeight(salvage[i],.34f);
+        V p=atHeight(f.supply(i),.34f);
         box(p,1.18f,.62f,.72f,dark);box(p+Y*.25f,1.22f,.15f,.76f,steel);
         for(float side:{-1.f,1.f})box(p+X*(side*.41f),.072f,.68f,.787f,glow(0x268fe5));
         box(p+Y*.36f,.28f,.042f,.18f,glow(0xb4ffff));light(p+Y*.47f,1.5f,0x288aff);
     }
     for(int j=0;j<4;j++)if(!(f.broken[f.room]&(1<<j))){
-        V p=atHeight(crates[j],.49f);
+        V p=atHeight(f.crate(j),.49f);
         box(p,1.05f,.98f,1.05f,steel);
         for(float s:{-1.f,1.f}){
             box(p+Y*(s*.378f),1.07f,.11f,1.07f,dark);
@@ -522,6 +522,25 @@ void Scene::city(const Game& g){
         if(i==f.scanning)tube(p+Y*(.14f+1.7f*f.progress),p+Y*(.17f+1.7f*f.progress),.54f,glow(0x5effee));
     }
     for(const auto& e:f.enemies){
+        if(e.hatch){
+            V base=atHeight(e.pos,.06f),center=atHeight(e.pos,e.core());
+            float opened=1-e.hatch/3.6f;
+            float beat=.5f+.5f*sinf(7*e.age+2*e.age*e.age);
+            unsigned tint=e.chill?0x68eaff:e.flash?0xffefbc:0xff4721;
+            ring(base,1.6f*(1-opened)+.35f,.057f,glow(tint));
+            tube(center-Y*.28f,center+Y*.24f,.29f+.06f*beat,glow(tint),.19f);
+            for(int i=0;i<8;i++){
+                float angle=i*2*PI/8;
+                V dir=v(cosf(angle),0,sinf(angle));
+                V knee=base+dir*(.53f+.1f*beat)+Y*.63f;
+                V tip=center+dir*(.44f+.35f*opened+.045f*beat)+Y*(.66f-.48f*opened+.11f*sinf(4*angle));
+                tube(base+dir*(i%2?.9f:1.27f),knee,.042f,rgb(0x7c342c),.19f);
+                tube(knee,tip,.14f,e.chill?rgb(0x93bdc4):rgb(0x52282b),.014f);
+                tube(knee+dir*.12f,tip,.041f,glow(tint),.009f);
+            }
+            light(center,2.1f+.55f*beat,tint);
+            continue;
+        }
         warningZone(e);
         if(e.shadow){
             // The stolen coat is still intact. Long dark fingers and a pale
@@ -543,8 +562,48 @@ void Scene::city(const Game& g){
         light(core,(e.windup?1.76f:.68f)*e.scale(),aura(e));
         if(e.windup)light(atHeight(e.aim,.26f),3,aura(e));
     }
+    for(const auto& z:f.zones){
+        float ratio=sat(z.remaining/(z.hunter?1.38f:1.14f));
+        float r=z.hunter?3.4f:2.7f;
+        V center=atHeight(z.center,.108f);
+        ring(center,r,.061f,glow(0xff4930));
+        ring(center,r*ratio,.056f,glow(0xffbb76));
+        for(int k=0;k<20;k++){
+            float a=k*PI*.1f+t;
+            V p=center+v(cosf(a),0,sinf(a))*r;
+            beam(p,p+Y*(.68f*(1-ratio)),.037f,.037f,glow(0xff5020));
+        }
+        light(center,4*(1-ratio),0xff3e10);
+    }
+    for(const auto& b:f.embers){
+        V point=atHeight(b.pos,b.y);
+        V tail=atHeight(b.velocity,b.vy);
+        if(Vector3Distance(point,cam.position)<.45f)continue;
+        float trail=std::min(.058f,(1.6f-b.life)*.54f);
+        oval(point,{.128f,.128f,.128f},glow(0xffed8a),5,8);
+        tube(point,point-tail*trail,.104f,glow(0xff7d18),0,7);
+        light(point,1.85f,0xff6712);
+        light(atHeight(b.pos,.1f),2.2f,0xf6530c);
+        for(int i=0;i<13;i++){
+            float u=i*.14f*trail;
+            V a=point-tail*u+v(sinf(i*11),cosf(i*3),sinf(i*6))*u*1.48f;
+            if(Vector3Distance(a,cam.position)>.63f)beam(a,a-tail*.006f,.012f,.012f,glow(0xffcb62));
+        }
+    }
     for(auto& b:f.bursts){
         float u=b.age/.46f;
+        if(b.flare){
+            V p=atHeight(b.pos,b.height);
+            light(p,5.8f*(1-u),0xff6823);
+            ring(atHeight(b.pos,.13f),3.54f*sqrtf(u),.14f*(1-u),glow(0xff9336));
+            for(int j=0;j<23;j++){
+                float a=j*2.4f;
+                V dir=v(cosf(a),sinf(a*6)*.68f,sinf(a));
+                V v0=p+dir*sqrtf(u)*2.9f;
+                tube(v0,v0-dir*.36f,.122f*(1-u),glow(j%2?0xff661e:0xffca76),0,5);
+            }
+            continue;
+        }
         if(b.killed){
             light(atHeight(b.pos,b.height),3*(1-u),0x199bef);
             for(int i=0;i<14;i++){
@@ -591,19 +650,22 @@ void Scene::city(const Game& g){
             V foot=atHeight(other.player);
             human(foot-Y*(other.health?0.f:.84f),view?3:7,other.motion*sinf(other.walk),180-other.yaw*RAD2DEG);
             ring(foot+Y*.092f,.51f,.033f,glow(other.health?0x5cd6b5:0xff6941));
-            if(other.flashTime()>.61f)beam(foot+Y*1.27f,atHeight(other.impact,other.impactY),.014f,.014f,glow(0xcdf4de));
+            if(other.device==Emitter::UV && other.flashTime()>.61f)beam(foot+Y*1.27f,atHeight(other.impact,other.impactY),.014f,.014f,glow(0xcdf4de));
         }
     }
-    if(g.deployed && a.health)emitter(a);
+    if(g.deployed && a.health && passage<.26f)emitter(a);
 }
 void Scene::emitter(const Agent& f){
     V dir=Vector3Normalize(cam.target-cam.position),right=Vector3Normalize(Vector3CrossProduct(dir,Y));
     V up=Vector3CrossProduct(right,dir);
-    float kick=sat(f.flashTime());
+    Emitter device=f.swap>.14f?f.last:f.device;
+    float kick=f.swap?0:sat(f.flashTime());
+    float lift=sinf(PI*sat(f.swap/.28f))+ease(passage/.26f);
+    float recoil=kick*kick*(device==Emitter::UV?.54f:device==Emitter::Frost?1.16f:1.68f);
     float swing=f.vent>0?sinf(PI*f.vent/1.15f):0;
-    V base=cam.position+dir*(.49f-.035f*kick)+right*(.248f+.012f*f.motion*sinf(f.walk*.5f))
-            -up*(.201f+.006f*f.motion*cosf(f.walk)-.028f*kick+.095f*swing+.073f*sinf(PI*f.dash/.28f));
-    V axis=Vector3Normalize(dir-right*.227f+up*(.094f+.085f*kick+.45f*swing));
+    V base=cam.position+dir*(.49f-.042f*recoil)+right*(.248f+.012f*f.motion*sinf(f.walk*.5f))
+            -up*(.201f+.006f*f.motion*cosf(f.walk)-.023f*recoil+.39f*lift+.095f*swing+.073f*sinf(PI*f.dash/.28f));
+    V axis=Vector3Normalize(dir-right*.227f+up*(.094f+.10f*recoil+.45f*swing-.52f*lift));
     right=Vector3Normalize(Vector3CrossProduct(axis,up));up=Vector3CrossProduct(right,axis);
     auto piece=[&](float x,float y,float z,float w,float h,float d,C c){
         block(base+right*x+up*y+axis*z,right*(w*.5f),up*(h*.5f),axis*(d*.5f),c);
@@ -614,7 +676,7 @@ void Scene::emitter(const Agent& f){
     };
     C energy=glow(f.vent?0xff6422:f.charge==100?0x57ffff:0x55ccff);
     C carbon=rgb(0x171a21),graphite=rgb(0x303847),ceramic=rgb(0x8d9a9d);
-    if(f.device==Emitter::UV){
+    if(device==Emitter::UV){
         // Rotating induction rings around a UV crystal.
         sleeve(-.118f,.078f,.083f,.069f,graphite);
         sleeve(-.128f,-.109f,.079f,.087f,carbon);
@@ -635,12 +697,12 @@ void Scene::emitter(const Agent& f){
                 block(center+radial*.009f,radial*.003f,tangent*(.26f*radius),axis*.009f,j%3?steel:energy);
             }
         }
-    }else if(f.device==Emitter::Frost){
+    }else if(device==Emitter::Frost){
         energy=glow(0x91e1ff);
         sleeve(-.117f,.168f,.087f,.049f,rgb(0xadc3bf));
         sleeve(-.131f,-.112f,.076f,.087f,graphite);
         for(float s:{-1.f,1.f}){
-            piece(.056f*s,0,.206f,.043f,.096f,.274f,ceramic);
+            piece((.056f+.03f*kick)*s,0,.206f,.043f,.096f,.274f,ceramic);
             for(int j=0;j<8;j++)piece(.053f*s,.052f,.12f+.029f*j,.063f,.017f,.012f,carbon);
             piece(.029f*s,0,.214f,.009f,.09f,.232f,energy);
         }
@@ -649,7 +711,7 @@ void Scene::emitter(const Agent& f){
         energy=glow(0xff993f);
         sleeve(-.13f,.31f,.092f,.097f,carbon);
         for(int j=0;j<6;j++){
-            float z=.014f+.048f*j;
+            float z=.014f+.048f*j-.033f*recoil;
             sleeve(z,z+.026f,.101f,.101f,j==4?energy:rgb(0xa95226));
         }
         for(float side:{-1.f,1.f})piece(side*.06f,.077f,.134f,.028f,.018f,.34f,steel);
@@ -665,6 +727,23 @@ void Scene::emitter(const Agent& f){
         piece(.052f*s,.057f,-.014f,.022f,.025f,.148f,graphite);
         piece(.052f*s,.071f,-.012f,.006f,.003f,.116f,energy);
     }
+    if(f.vent){
+        // Slide the spent power cell out, then seat a fresh one.
+        float phase=1-f.vent/1.15f;
+        float slide=ease(phase/.42f)*(1-ease((phase-.56f)/.33f));
+        float x=-.102f-.19f*slide,y=.041f+.081f*sinf(phase*PI);
+        float z=-.013f-.037f*slide;
+        piece(x,y,z,.048f,.069f,.172f,graphite);
+        piece(x-.026f,y,z,.009f,.037f,.142f,phase<.5f?glow(0xff5123):glow(0x67f6d8));
+        V palm=local(x-.071f,y-.069f,z);
+        oval(palm,{.074f,.078f,.066f},graphite);
+        for(int k=0;k<4;k++){
+            V knuckle=local(x-.062f,y-.019f,z-.055f+k*.036f);
+            tube(palm,knuckle,.024f,graphite);
+            tube(knuckle,knuckle+up*.058f+right*.033f,.021f,carbon,.018f);
+        }
+        tube(palm,palm-up*.24f-right*.1f-axis*.21f,.065f,rgb(0x415954),.102f);
+    }
     piece(0,.076f,-.024f,.07f,.012f,.154f,carbon);
     for(int j=0;j<8;j++)piece(0,.084f,-.076f+.015f*j,.037f,.004f,.008f,j*2<f.cells?energy:steel);
     for(int i=0;i<24;i++){
@@ -676,8 +755,19 @@ void Scene::emitter(const Agent& f){
     for(float s:{-1.f,1.f})piece(.012f*s,0,-.137f,.007f,.036f,.003f,energy);
     piece(0,0,-.137f,.035f,.006f,.003f,energy);
     V tip=base+axis*.32f;
-    light(tip,.27f,f.device==Emitter::Flare?0xff802a:0x1ccdee);
-    if(kick>.54f){
+    light(tip,.27f,device==Emitter::Flare?0xff802a:0x1ccdee);
+    if(device==Emitter::Frost && kick>.38f){
+        float progress=(1-kick)/.62f;
+        for(int j=0;j<82;j++){
+            float a=j*2.4f,r=.51f*sqrtf((j+1)/83.f);
+            V travel=dir+(right*cosf(a)+up*sinf(a))*r;
+            V point=tip+travel*(.14f+progress*(4.5f+.38f*(j%9)));
+            float width=.065f*(1-progress)+.005f;
+            tube(point,point-travel*(.13f+j%6*.075f),width,glow(j%4?0xa9e3fb:0x379ddc),.001f,4);
+        }
+        light(tip+dir*progress*4,2.83f*(1-progress),0x72cafe);
+    }else if(device==Emitter::Flare && kick>.86f)light(tip,.86f,0xffa747);
+    else if(device==Emitter::UV && kick>.54f){
         beam(tip,atHeight(f.impact,f.impactY),.016f,.016f,energy);
         light(tip,.58f,0x42faff);
     }

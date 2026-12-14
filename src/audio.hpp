@@ -86,7 +86,7 @@ struct Audio {
                     const auto& f=g.field;
                     Ground d=f.ahead()*30;
                     if(g.deployed){
-                        for(auto& e:f.enemies)if((c!=Howl || e.windup) && (e.pos-f.player).length()<d.length())d=e.pos-f.player;
+                        for(auto& e:f.enemies)if((c!=Howl || e.windup || e.hatch) && (e.pos-f.player).length()<d.length())d=e.pos-f.player;
                         if(c==Shatter && !f.bursts.empty())d=f.bursts.back().pos-f.player;
                     }
                     SetSoundPan(sounds[c],.5f-.47f*d.unit().dot(f.right()));

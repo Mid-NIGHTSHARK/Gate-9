@@ -577,6 +577,7 @@ void App::fieldHud(){
             if(e.kind==Kind::Runner?(e.pos+path*u-f.player).length()<e.radius():e.areaHit(f.player))danger=&e;
         }
         Ground delta=e.pos-f.player;
+        if(e.hatch){tag(e.pos,2.57f,amber,"NEST  "+num(int(ceilf(e.hatch)))+"s");continue;}
         if(e.shadow)tag(e.pos,3.12f,tint(e),e.frozen?"FROZEN":"COPY");
         if(e.boss() || f.ahead().dot(delta)<.15f || (!e.shadow && e.kind==Kind::Walker && e.hp==e.maxHp))continue;
         P q=project({e.pos.x,e.core()+.97f*e.scale(),e.pos.z});
@@ -602,7 +603,7 @@ void App::fieldHud(){
     if(f.guarding())ping(f.passenger,amber,7);
     if(!f.endless)ping(door,sea,5);
     if(f.room==Street && !f.endless)for(int i=Hospital;i<=Shops;i++)ping(entrance[i],muted,3);
-    for(int j=0;j<2;j++)if(!(f.looted[f.room]&(1<<j)))ping(salvage[j],rgb(0x4daaff),4);
+    for(int j=0;j<2;j++)if(!(f.looted[f.room]&(1<<j)))ping(f.supply(j),rgb(0x4daaff),4);
     if(f.interiorCase())ping(f.objective(),amber,6);
     if(f.onSite() && f.escort)ping(f.survivor,sea,5);
     if(f.room==Street && f.medkit)ping(supplies,rgb(0x5be858),4);
@@ -644,7 +645,14 @@ void App::fieldHud(){
     }
     // Reticle, hit marker, scan and recharge progress.
     DrawCircleV({800,450},3,WHITE);
-    float gap=10+f.shot*54;
+    float gap=10+sat(f.flashTime())*11;
+    if(f.device==Emitter::Frost){
+        for(int side:{-1,1})DrawRing({800,450},42,44,side<0?147:-33,side<0?213:33,20,sea);
+    }else if(f.device==Emitter::Flare){
+        for(int i=1;i<=3;i++)line(800-4*i,450+19*i,800+4*i,450+19*i,2,amber);
+    }
+    for(const auto& zone:f.zones)if((zone.center-f.player).length()<(zone.hunter?3.4f:2.7f))
+        bold("PULSE    /    MOVE",800,551,27,coral,.5);
     for(float s:{-1.f,1.f}){
         line(800+s*gap,450,800+s*(gap+10),450,2,WHITE);
         line(800,450+s*gap,800,450+s*(gap+10),2,WHITE);

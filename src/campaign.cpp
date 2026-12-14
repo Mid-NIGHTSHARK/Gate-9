@@ -51,7 +51,7 @@ Place Field::portal()const{
     return room;
 }
 int Field::cache()const{
-    for(int i=0;i<2;i++)if(!(looted[room]&(1<<i)) && (salvage[i]-player).length()<2)return i;
+    for(int i=0;i<2;i++)if(!(looted[room]&(1<<i)) && (supply(i)-player).length()<2)return i;
     return -1;
 }
 Ground Field::objective()const{
@@ -98,9 +98,9 @@ void Game::planCase(){
         if(f.mission==Case::Passes)return;
         f.destination=Place(1+(save.seed+save.night+save.infection/30)%4);
     }
-    float s=roll%2?1.f:-1.f;
-    f.sites={Ground{-5*s,-11},Ground{4*s,-22},Ground{-2*s,-30}};
-    if(f.mission==Case::Rescue)f.sites[0]={4*s,-27};
+    const auto& stops=caseSites[f.destination];
+    f.sites={stops[0],stops[1],stops[2]};
+    if(f.mission==Case::Rescue)f.sites[0]=stops[3];
     f.say(string(caseTitle[int(f.mission)])+"    /    "+placeName[f.destination],3);
 }
 void Game::completeCase(){
@@ -124,6 +124,7 @@ void Game::travel(Place next){
         }
         f.waiting.swap(f.enemies);
     }
+    f.embers.clear();f.zones.clear();
     f.room=next;
     if(f.onSite())f.waiting.swap(f.enemies);
     bool back=next<old;
@@ -180,9 +181,21 @@ bool Game::explore(float dt,const Input& in){
         f.escort=true;f.survivor=f.sites[f.stage-1];
         f.say(citizen.name+(admitted[f.subject]?"    /    You came back for me.":"    /    Don't leave me outside again."),3);
     }else f.say(f.mission==Case::Grid?"Power restored    /    Relay "+std::to_string(f.stage):"Culture linked to the gate");
+    // Intake funnels a heavy through the opening. Courtyard runners flank
+    // the garden. Sirens cover the platform. The market has blind corners.
+    const Kind waves[][4]={
+        {Kind::Brute,Kind::Walker,Kind::Runner,Kind::Siren},
+        {Kind::Runner,Kind::Runner,Kind::Siren,Kind::Walker},
+        {Kind::Siren,Kind::Runner,Kind::Walker,Kind::Runner},
+        {Kind::Runner,Kind::Brute,Kind::Walker,Kind::Runner}
+    };
     int count=(f.stageDone()?3:1)+(save.infection>=45);
     for(int i=0;i<count;i++){
-        spawn({i%2?-7.f:7.f,f.player.z+6-6*i},i==0?Kind::Runner:i==1?Kind::Walker:Kind::Siren);
+        Ground p={i%2?-7.f:7.f,f.player.z+6-6*i};
+        if(f.room==Hospital && !i)p={f.player.z<-19?-3.f:3.4f,f.player.z+8};
+        if(f.room==Flats && i==1)p.z+=5;
+        if(f.room==Shops)p.x=i%2?-3.6f:4.f;
+        spawn(p,waves[f.room-Hospital][i]);
         f.enemies.back().stagger=.65f;
     }
     if(f.mission==Case::Source && f.stageDone()){
@@ -212,12 +225,12 @@ void Game::breakCrate(int i){
     auto& f=field;
     if(f.broken[f.room]&(1<<i))return;
     f.broken[f.room]|=1<<i;
-    f.bursts.push_back({crates[i],.55f,0,true});cue(Shatter);
+    f.bursts.push_back({f.crate(i),.55f,0,true});cue(Shatter);
     f.charge=std::min(100,f.charge+15);
     f.say("Capacitor shattered    /    +15 arc",1.1f);
     for(int j=0;j<int(f.enemies.size());j++){
         auto& e=f.enemies[j];
-        if(e.hp>0 && (e.pos-crates[i]).length()<4.2f)strike(j,4,e.core());
+        if(e.hp>0 && (e.pos-f.crate(i)).length()<4.2f)strike(j,4,e.core());
     }
 }
 void Game::equipment(float dt,const Input& in){
@@ -246,7 +259,9 @@ void Game::equipment(float dt,const Input& in){
                     }
                 }
                 for(int j=0;j<4;j++){
-                    if((crates[j]-f.novaPos).length()<6)breakCrate(j);
+                    if((f.crate(j)-f.novaPos).length()<6)breakCrate(j);
+                }
+                for(int j=0;j<fixtureCount;j++){
                     if((fixtures[f.room][j].p-f.novaPos).length()<6)shatter(j);
                 }
             }

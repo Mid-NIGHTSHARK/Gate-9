@@ -28,3 +28,11 @@ The menu keeps the player count across shift changes. A chapter starts from a pe
 The cabin has two input states. Sitting projects controls onto desk objects. Standing captures the mouse and constrains the camera to the walkable space behind the counter. Door events go through the same deploy and extraction code as the desk shortcut.
 
 `Field` contains the lead agent and an optional partner. Each has independent motion, view angles, damage, emitter, cells, arc and recovery timers. Both submit inputs before the shared enemy update. Damage areas are tested against both agents. While one agent is down, the other can revive them by proximity. Only the lead changes rooms. Outside the cabin the renderer uses two 800 by 900 targets with separate cameras, then composites them into the same 1600 by 900 canvas. All window and gamepad bindings stay outside the headless simulation.
+
+## Transitions, districts and combat
+
+A successful deploy, extraction or room change starts a 1.08 second door sequence. The simulation has already selected the destination. The frame router holds patrol and desk input while each view draws the moving interlock, then advances the camera into the destination. A chair transition interpolates the viewing angles along the shorter turn. The smoke test checks that a second door press during the animation leaves the destination unchanged.
+
+Room geometry uses half extents in `field.hpp`. Movement, breakable cover, spawn checks and emitter traces read the same fixtures. The district also selects its pickup coordinates, mission stops, opening enemy formation, light palette and animated scenery. Layout tests keep stops and supplies clear of fixtures.
+
+`devices.cpp` resolves UV immediately, tests Frost against a cone and intervening cover, and advances Flare projectiles in short steps. Each projectile keeps its owner after a swap. Hit feedback uses the original shot duration. Both players share enemy freeze and thaw timers. Late-wave nests can hatch once per wave. New enemies are appended only after the enemy update loop finishes.

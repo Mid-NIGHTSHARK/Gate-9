@@ -57,6 +57,7 @@ struct Game {
     void setDuo(bool enabled);
     void regroup();
     void moveAgent(Agent& a,float dt,const Input& in);
+    void updateEmbers(float dt);
     void fireDevice(Agent& a,const Input& in);
     void assist(float dt);
     int awards=0,eventAt=-1,eventKind=0;

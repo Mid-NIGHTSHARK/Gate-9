@@ -14,7 +14,7 @@ void App::freePlay(){
     g.setDuo(twoPlayers);
     paused=manual=notebook=doorClick=briefing=false;
     walking=true;cabin={0,3.2f};yaw=zoom=pace=tween=0;pitch=-.1f;
-    cam={};crossing=.24f;
+    cam={};crossing=rise=0;
 }
 void App::chapter(){
     // One thread across all seven dispatches, read over the booth radio.
@@ -37,6 +37,20 @@ void App::chapter(){
     if(button({282,717,353,66},"Begin watch    [Enter]",true)||IsKeyPressed(KEY_ENTER)){
         store(chapterStart);briefing=false;entry=0;g.cue(Dispatch);
     }
+}
+Camera App::arrival(Camera to)const{
+    if(crossing<=0 || g.screen!=Screen::Duty)return to;
+    float u=1-crossing/doorTime;
+    float step=ease((u-.28f)/.72f);
+    V forward=Vector3Normalize(to.target-to.position);
+    float walk=g.deployed?(g.field.room==Street?1.32f:2.48f):2.41f;
+    // Keep the camera in the actual destination while it clears the sill.
+    V offset=Vector3Normalize(v(forward.x,0,forward.z))*(-walk*(1-step));
+    offset.y=.039f*sinf(step*4*PI)+.055f*(1-step);
+    to.position+=offset;to.target+=offset;
+    to.target.y-=.081f*sinf(PI*u);
+    to.fovy+=4*sinf(PI*step);
+    return to;
 }
 Camera App::fieldCamera(const Agent& a)const{
     V eye{a.player.x,a.health?a.eye():.53f,a.player.z};
@@ -92,6 +106,7 @@ bool byDoor(Ground p){return p.z>3.55f && std::abs(p.x)<=.72f;}
 void App::walkCabin(bool interact){
     click=false;
     if(!walking){
+        seatFrom=cam;rise=.41f;
         walking=true;cabin={0,1.89f};yaw=zoom=pace=0;pitch=-.15f;
         g.cue(Step);return;
     }
@@ -100,7 +115,7 @@ void App::walkCabin(bool interact){
     else {g.weather(dt);g.reportTime=std::max(0.f,g.reportTime-dt);}
     bool sit=IsKeyPressed(KEY_B) || g.danger() || (interact && cabin.z<2.31f);
     if(sit || g.screen!=Screen::Duty){
-        walking=false;cam={};zoom=pitch=yaw=0;entry=1;g.cue(Tap);return;
+        seatFrom=cam;rise=g.danger()?0.f:.42f;walking=false;cam={};zoom=pitch=yaw=0;entry=1;g.cue(Tap);return;
     }
     P delta=GetMouseDelta();
     yaw+=delta.x*.0025f;
@@ -160,10 +175,13 @@ void App::splitHud(int id){
     else if(f.nearest()>=0)marker(f.sites[f.nearest()],"CONTACT",amber,238);
     else if(f.finished && !f.endless)marker(door,f.room==Street?"BOOTH":"EXIT",sea,238);
     for(const auto& e:f.enemies)if(e.shadow)marker(e.pos,e.frozen?"FROZEN":"COPY",e.frozen?sea:coral,306);
+    for(const auto& e:f.enemies)if(e.hatch)marker(e.pos,"NEST "+num(int(ceilf(e.hatch)))+"s",amber,347);
     if(f.guarding()){
         rect(x+240,286,320,5,alpha(ink,.75f));
         rect(x+240,286,3.2f*f.nerve,5,f.peril?coral:sea);
     }
+    for(const auto& zone:f.zones)if((zone.center-a.player).length()<(zone.hunter?3.4f:2.7f))
+        bold("PULSE    /    MOVE",mid,560,27,coral,.5);
     if(f.noteTime>0){
         rect(x+10,99,780,46,alpha(ink,.88f));bold(f.note,mid,108,23,paper,.5);
     }

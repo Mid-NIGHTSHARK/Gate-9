@@ -111,7 +111,7 @@ void cityRules(){
     g.spawn({0,0},Kind::Runner);
     int beforeFinish=f.charge;Input finish;finish.finish=true;g.patrol(.016f,finish);
     assert(f.enemies.empty() && f.finisher && f.charge==beforeFinish+35);
-    f.player=salvage[0];g.patrol(.01f,key);
+    f.player=f.supply(0);g.patrol(.01f,key);
     auto after=f.pack;assert(f.looted[Street]==1);
     g.patrol(.01f,key);assert(f.pack==after);
     f.player=crates[1];g.patrol(.01f,{});
@@ -203,11 +203,15 @@ void localPatrol(){
     g.spawn({4,-3},Kind::Walker);
     f.enemies[0].windup=.2f;
     Input freeze;freeze.fire=true;freeze.cycle=1;
-    g.patrol(.03f,{},freeze);
-    assert(f.partner.cells==14 && f.cells==16 && f.partner.hit && !f.hit);
+    g.patrol(.03f,{},freeze);freeze.cycle=0;
+    for(int k=0;k<6;k++)g.patrol(.03f,{},freeze);
+    assert(f.partner.cells==13 && f.cells==16 && f.partner.hit && !f.hit);
     assert(f.enemies[0].chill>2 && !f.enemies[0].windup);
     Input blast;blast.cycle=-1;blast.fire=true;
-    g.patrol(.03f,blast);
+    g.patrol(.03f,blast);blast.cycle=0;
+    for(int k=0;k<6;k++)g.patrol(.03f,blast);
+    assert(f.embers.size()==1 && f.kills==0);
+    for(int k=0;k<10;k++)g.patrol(.03f,{});
     assert(f.cells==12 && f.kills==2 && f.enemies.empty() && f.charge>=85);
     // Aggro, incapacitation, proximity rescue, then a simultaneous wipe.
     f.partner.player={7,-10};f.partner.health=1;
@@ -235,14 +239,80 @@ void localPatrol(){
         assert(g.deploy());
     }
     assert(g.contracts==6 && g.save.rescued==4);
-    g.travel(Flats);f.pack={1,1,1};f.player=salvage[0];g.patrol(.03f,key);
+    g.travel(Flats);f.pack={1,1,1};f.player=f.supply(0);g.patrol(.03f,key);
     assert(f.raid && f.enemies.size()>=2);
     f.player={0,2};g.patrol(.03f,key);assert(!f.raid && f.enemies.empty() && f.room==Street);
-    g.travel(Shops);f.player=salvage[1];g.patrol(.03f,key);
+    g.travel(Shops);f.player=f.supply(1);g.patrol(.03f,key);
     assert(f.raid);f.enemies.clear();f.charge=0;g.patrol(.03f,{});
     assert(!f.raid && f.charge==100);
 }
+void fieldLayouts(){
+    for(int i=Hospital;i<Places;i++){
+        auto check=[&](Ground point){
+            for(auto unit:fixtures[i])assert(!unit.w || !unit.contains(point,.64f));
+        };
+        for(int j=0;j<6;j++){
+            check(pickups[i][j]);
+            for(int k=0;k<j;k++)assert((pickups[i][j]-pickups[i][k]).length()>1.5f);
+        }
+        if(i<=Shops)for(auto point:caseSites[i]){
+            check(point);
+            for(auto p:pickups[i])assert((point-p).length()>2.f);
+        }
+    }
+}
+void devicesAndWaves(){
+    Game g;g.begin({7,2});g.deploy();
+    auto& f=g.field;
+    Input fire;fire.fire=true;
+    f.device=Emitter::Frost;
+    for(Ground p:{Ground{-1,-2},Ground{1,-2},Ground{0,-9},Ground{0,3.2f}})g.spawn(p,Kind::Walker);
+    g.fireDevice(f,fire);
+    assert(f.cells==13 && f.enemies[0].chill && f.enemies[1].chill);
+    assert(!f.enemies[2].chill && !f.enemies[3].chill);
+    f.enemies.clear();g.travel(Hospital);f.player={0,-6};g.spawn({0,-11},Kind::Brute);
+    g.fireDevice(f,fire);
+    assert(!f.enemies[0].chill && f.enemies[0].hp==10);
+    f.device=Emitter::Flare;f.shot=0;
+    g.fireDevice(f,fire);assert(f.embers.size()==1 && f.fixture(4));
+    g.updateEmbers(.23f);
+    assert(f.embers.empty() && !f.fixture(4) && f.enemies[0].hp<10);
+    f.shot=0;g.fireDevice(f,fire);
+    int hp=f.enemies[0].hp;
+    g.updateEmbers(.05f);
+    assert(f.enemies[0].hp==hp && !f.embers.empty());
+    Game sidestep=g;
+    sidestep.field.enemies[0].pos.x=6;
+    sidestep.updateEmbers(1);
+    g.updateEmbers(1);
+    assert(f.enemies[0].hp==hp-4 && sidestep.field.enemies[0].hp==hp);
+
+    g.begin({7,2});g.deploy();g.assign(Call::Defense);
+    f.wave=1;g.nextWave();assert(f.nestDue);
+    f.enemies.clear();g.patrol(.01f,{});
+    assert(!f.nestDue && f.enemies.size()==1 && f.enemies[0].hatch>3.5f);
+    Game early=g;early.strike(0,6,1);
+    early.patrol(.01f,{});
+    assert(early.field.finished && early.field.enemies.empty());
+    f.enemies[0].chill=.5f;
+    for(int i=0;i<370;i++)g.patrol(.01f,{});
+    assert(f.enemies[0].hatch>0 && f.enemies.size()==1 && !f.zones.empty());
+    for(int i=0;i<50;i++)g.patrol(.01f,{});
+    assert(f.enemies.size()==2 && f.enemies[0].kind==Kind::Runner && f.enemies[1].kind==Kind::Siren);
+    Game still=g;
+    Input dodge;dodge.side=1;dodge.dash=true;
+    g.patrol(.01f,dodge);
+    for(int i=0;i<90;i++){g.patrol(.01f,{});still.patrol(.01f,{});}
+    assert(f.health==100 && still.field.health==77);
+    // A stationary guard attracts a pulse, their moving partner does not.
+    g.begin({7,2});g.deploy();g.setDuo(true);
+    g.spawn({0,-30},Kind::Walker);
+    Input walk;walk.forward=1;
+    for(int i=0;i<365;i++)g.patrol(.01f,{},walk);
+    assert(f.zones.size()==1 && (f.zones[0].center-f.player).length()<.01f);
+}
 int main(){
+    fieldLayouts();devicesAndWaves();
     localPatrol();
     lastBus();combat();cityRules();
     for(unsigned seed=0;seed<100;seed++){

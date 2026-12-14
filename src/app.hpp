@@ -51,7 +51,10 @@ struct App {
     void syncCursor();
     bool streetFeed()const;
     bool doorClick=false;
-    float crossing=0;
+    static constexpr float doorTime=1.08f;
+    float crossing=0,rise=0;
+    Camera seatFrom{};
+    Camera arrival(Camera to)const;
     void render();
     void demo(int shot);
     void title();

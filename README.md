@@ -27,7 +27,15 @@ Stand within 2.4 metres of a downed partner for 1.6 seconds to revive them. Both
 
 Press **B** to stand up or sit down. Walk with WASD and look with the mouse. Press **E** near the desk to sit, near the locker marked with a red cross to collect first aid once per shift, or at the rear door to leave. Standing pauses routine inspections. A breach returns you to the shutter controls.
 
-Use **G** or the mouse wheel outside to cycle the three fictional emitters. UV is quick and uses one cell. Frost uses two cells and interrupts a copy. Flare uses four and bursts on impact. Hit a frozen copy with Flare for thermal shock, extra area damage and 25 bonus arc. You can switch devices yourself or set up the combo together.
+Use **G** or the mouse wheel outside to cycle emitters. Each one has a different sight, firing pattern and recovery time. Watch the cell meter during swaps. **R** starts a refill.
+
+| Emitter | Cells | Best use |
+| --- | --- | --- |
+| UV | 1 | Rapid precision hits. Aim at glowing cores to double damage and build arc. |
+| Frost | 3 | Freeze a group in a forward cone within 8 m. Cover blocks the effect. Bosses shake it off quickly and thawing enemies briefly resist another freeze. |
+| Flare | 4 | A bright projectile arcs through the air. Lead a moving target or land it at a group's feet for a 3.6 m burst. |
+
+Hit a frozen enemy directly with Flare for thermal shock. The burst expands to 6 m and grants 25 bonus arc. You can switch devices yourself or set up the combo together.
 
 **One face at the glass. The same face at the rear door. One seat left on the bus.** Start a new shift and check the first ticket before you leave the booth. Your stamp decides who comes with you.
 
@@ -82,7 +90,9 @@ Click the instruments or their labels at the desk. Press **H** for controls. **T
 
 **Answer dispatch.** The second call starts after three files and a successful defense. Your first case is a duplicate pass. Hold E to scan the three numbered contacts and contain the outbreak. On later nights the city may send you to evacuate a resident, find a missing traveler or restore power. Check the amber marker and hold E at each objective. Follow the bag to its owner on a missing-person call. Bring survivors back to the green exit, wait for them to catch up and press E. Finish the seventh case beneath the city.
 
-**Explore between calls.** The street connects four playable areas through glowing doors. Walk up and press E. Facing away from the booth you will find the hospital and underground line on the left, apartments and abandoned shops on the right. Street waves and outdoor pass traces temporarily close those doors. Inside, the green exit leads back out, even during combat. Re-enter to resume a suspended fight. Blue radar dots are supply cases. Two hidden rooms hold recordings about the origin of the infection.
+**Explore between calls.** The street connects four playable areas through glowing doors. Walk up and press E. Facing away from the booth you will find the hospital and underground line on the left, apartments and abandoned shops on the right. Street waves and outdoor pass traces temporarily close those doors. Inside, the green exit leads back out, even during combat. Re-enter to resume a suspended fight. The door cycle takes about a second. Combat pauses while you pass through. Blue radar dots are supply cases. Two hidden rooms hold recordings about the origin of the infection.
+
+Look for the gap on the right at hospital intake. The next isolation screen opens on the left. Brutes push through the middle of the ward. In the apartment courtyard, keep sight of both sides of the garden as runners close in. At the station, look beyond the fare gates for sirens. In the market, cut through a shelf with a dash to escape an ambush. The old archive and cold store have their own routes through the stacks and cooling tanks.
 
 You can finish more files before responding to a call. Both calls and the remaining inspections must be complete before payroll. A shutter emergency takes priority over leaving the booth.
 
@@ -111,7 +121,9 @@ You can finish more files before responding to a call. Both calls and the remain
 
 **Read the attack.** Pink runners mark their path before lunging. Step sideways. Brutes slam the area around them. Violet sirens mark the spot where you were standing. Move out of the circle or time your dash to the warning bar. The Warden arrives in the third wave on night three. At half health it speeds up and calls two runners. Save a flash for the reinforcements. The Choir on night five marks three strike zones and relocates after each cast. The Root on night seven tracks your position until its attack locks in. Watch for flanking mimics if you keep standing still or rely heavily on dashing.
 
-The medical cache works once per night. A correct stamp restores 8 health, and five consecutive takedowns without getting hit restore 15. Each required mission pays $8 and restores 25 health when you return or start extra waves. Optional waves count toward the shift tally without paying another bonus. At zero health you can retry the night.
+**Watch the street.** From night two, standing in a small area for too long can trigger a ground pulse. Leave the ring before it closes. A siren can strike twice, so keep moving after the first warning. Watch for a timed nest near the end of a wave. Freeze it to buy time or destroy it before a runner and a siren emerge. A second runner hatches in co-op.
+
+The medical cache works once per night. A correct stamp restores 8 health, and six consecutive takedowns without getting hit restore 8. Each required mission pays $8 and restores 25 health when you return or start extra waves. Optional waves count toward the shift tally without paying another bonus. At zero health you can retry the night.
 
 ## Routine inspections
 
@@ -239,7 +251,7 @@ Gate 9 embeds renamed subsets of Barlow Condensed, Barlow Semi Condensed and IBM
 ## Code map
 
 - `src/game.*` holds the seeded queue, economy, upgrades, attack state and verdicts.
-- `src/field.cpp` and `src/field.hpp` manage dispatch, movement, wave encounters, contact scans and return to the booth. `src/city.cpp` draws the street and the UV blaster.
+- `src/field.cpp` and `src/field.hpp` manage dispatch, movement, wave encounters, contact scans and return to the booth. `src/devices.cpp` handles firing patterns, cover and projectile impacts. `src/city.cpp` draws the street, enemies and animated emitters.
 - `src/scene.cpp`, `src/draw.hpp` and `src/shaders.hpp` build and illuminate the 3D scene.
 - `src/campaign.cpp` manages city cases, weather, supplies, training and endings. `src/interiors.cpp` builds the six additional spaces.
 - `src/app.hpp`, `src/main.cpp` and `src/ui.cpp` handle the window, input, evidence, screens and saves.

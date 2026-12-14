@@ -12,7 +12,7 @@ FetchContent_Declare(raylib
 )
 FetchContent_MakeAvailable(raylib)
 
-add_library(gate9_rules STATIC src/game.cpp src/field.cpp src/campaign.cpp)
+add_library(gate9_rules STATIC src/game.cpp src/devices.cpp src/field.cpp src/campaign.cpp)
 target_include_directories(gate9_rules PUBLIC src)
 target_compile_features(gate9_rules PUBLIC cxx_std_17)
 
